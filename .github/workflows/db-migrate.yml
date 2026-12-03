@@ -38,6 +38,7 @@ jobs:
 
       - name: Run Alembic upgrade head using dedicated migration credentials
         env:
+          DATABASE_URL: ${{ secrets.NEON_MIGRATION_DATABASE_URL }}
           MIGRATION_DATABASE_URL: ${{ secrets.NEON_MIGRATION_DATABASE_URL }}
           REQUIRE_POSTGRES: "true"
           DB_USE_NULLPOOL: "true"
