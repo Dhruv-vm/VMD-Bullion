@@ -28,7 +28,8 @@ BACKEND_DIR = REPO_ROOT / "backend"
 if str(BACKEND_DIR) not in sys.path:
     sys.path.insert(0, str(BACKEND_DIR))
 
-from sqlalchemy import select, func
+from sqlalchemy import select, func, inspect, text as sa_text
+from types import SimpleNamespace
 from app.db.session import SessionLocal
 from app.models.bullion import BullionLatestRate, BullionRateObservation
 from app.services.data_service import get_freshness_details
@@ -48,6 +49,84 @@ def classify_freshness(source_pub_at: datetime | None, rate_type: str = "RETAIL"
     return str(details.get("status", "UNKNOWN"))
 
 
+def get_latest_rate_record(db, product_id: str, city_code: str, has_provider_id: bool):
+    if has_provider_id:
+        return db.execute(
+            select(BullionLatestRate).where(
+                BullionLatestRate.product_id == product_id,
+                BullionLatestRate.city_code == city_code,
+            )
+        ).scalar_one_or_none()
+    else:
+        sql = sa_text("""
+            SELECT r.id, r.city_code, r.product_id, r.latest_price, r.buy_price, r.previous_price,
+                   r.change_inr, r.change_pct, r.normalized_price_per_gram, r.product_weight_grams,
+                   r.currency, r.unit, r.rate_type, r.source_product_id, r.validation_status,
+                   r.source_published_at, r.last_collected_at, r.last_verified_at, r.freshness_status, r.source_url,
+                   p.product_name, p.metal, p.purity, p.weight, p.is_active
+            FROM bullion_latest_rates r
+            JOIN bullion_products p ON r.product_id = p.product_id
+            WHERE r.product_id = :p_id AND r.city_code = :c_code
+            LIMIT 1
+        """)
+        row = db.execute(sql, {"p_id": product_id, "c_code": city_code}).mappings().first()
+        if not row:
+            return None
+        prod = SimpleNamespace(
+            product_id=row["product_id"],
+            product_name=row["product_name"],
+            metal=row["metal"],
+            purity=row["purity"],
+            weight=row["weight"],
+            is_active=row["is_active"],
+        )
+        return SimpleNamespace(
+            id=row["id"],
+            city_code=row["city_code"],
+            product_id=row["product_id"],
+            latest_price=row["latest_price"],
+            buy_price=row["buy_price"],
+            previous_price=row["previous_price"],
+            change_inr=row["change_inr"],
+            change_pct=row["change_pct"],
+            normalized_price_per_gram=row["normalized_price_per_gram"],
+            product_weight_grams=row["product_weight_grams"],
+            currency=row["currency"],
+            unit=row["unit"],
+            rate_type=row["rate_type"],
+            source_product_id=row["source_product_id"],
+            validation_status=row["validation_status"],
+            source_published_at=row["source_published_at"],
+            last_collected_at=row["last_collected_at"],
+            last_verified_at=row["last_verified_at"],
+            freshness_status=row["freshness_status"],
+            source_url=row["source_url"],
+            provider_id="kjpl",
+            product=prod,
+        )
+
+
+def get_recent_observations(db, has_provider_id: bool, limit: int = 10):
+    if has_provider_id:
+        return db.execute(
+            select(BullionRateObservation)
+            .order_by(BullionRateObservation.id.desc())
+            .limit(limit)
+        ).scalars().all()
+    else:
+        sql = sa_text("""
+            SELECT id, city_code, product_id, price, buy_price, currency, rate_type, unit,
+                   source_name, source_product_id, raw_source_name, product_weight_grams,
+                   original_price, original_unit, normalized_price_per_gram, source_url,
+                   source_published_at, observed_at, validation_status, is_changed, freshness_status
+            FROM bullion_rate_observations
+            ORDER BY id DESC
+            LIMIT :limit
+        """)
+        rows = db.execute(sql, {"limit": limit}).mappings().all()
+        return [SimpleNamespace(**r, provider_id=(r.get("source_name") or "kjpl").lower()) for r in rows]
+
+
 def verify_collection() -> int:
     now_utc = datetime.now(timezone.utc)
     print("=" * 75)
@@ -63,13 +142,14 @@ def verify_collection() -> int:
 
     db = SessionLocal()
     try:
+        # Schema resilience check
+        insp = inspect(db.bind)
+        cols = [c["name"] for c in insp.get_columns("bullion_latest_rates")]
+        has_provider_id = "provider_id" in cols
+        print(f"ℹ️ Database schema provider_id column present: {has_provider_id}")
+
         # 1. Verify Pipeline A — MJDTA 22K Benchmark
-        mjdta_22k = db.execute(
-            select(BullionLatestRate).where(
-                BullionLatestRate.product_id == "MJDTA_GOLD_22K",
-                BullionLatestRate.city_code == "CHENNAI",
-            )
-        ).scalar_one_or_none()
+        mjdta_22k = get_latest_rate_record(db, "MJDTA_GOLD_22K", "CHENNAI", has_provider_id)
 
         if not mjdta_22k:
             errors.append("MJDTA_GOLD_22K row missing in bullion_latest_rates.")
@@ -82,11 +162,15 @@ def verify_collection() -> int:
                 errors.append(f"MJDTA_GOLD_22K purity must be exactly 0.916, got {purity_val}.")
             if mjdta_22k.validation_status != "VALID":
                 errors.append(f"MJDTA_GOLD_22K validation status is '{mjdta_22k.validation_status}' (expected VALID).")
+            prov_id = getattr(mjdta_22k, "provider_id", "kjpl")
+            if prov_id != "kjpl":
+                errors.append(f"MJDTA_GOLD_22K provider_id is '{prov_id}' (expected kjpl).")
 
             freshness = classify_freshness(mjdta_22k.source_published_at, rate_type=mjdta_22k.rate_type)
             benchmark_results.append({
                 "product_id": mjdta_22k.product_id,
                 "city_code": mjdta_22k.city_code,
+                "provider_id": prov_id,
                 "purity": purity_val,
                 "price": price_val,
                 "unit": mjdta_22k.unit,
@@ -94,17 +178,12 @@ def verify_collection() -> int:
                 "freshness": freshness,
                 "validation_status": mjdta_22k.validation_status,
             })
-            print(f"✅ MJDTA 22K Benchmark: ₹{price_val:,.2f}/g | Purity: {purity_val} | Pub: {mjdta_22k.source_published_at} | Freshness: {freshness}")
+            print(f"✅ MJDTA 22K Benchmark: ₹{price_val:,.2f}/g | Provider: {prov_id} | Purity: {purity_val} | Pub: {mjdta_22k.source_published_at} | Freshness: {freshness}")
 
         # 2. Verify Pipeline B — 5-City Retail Bullion Matrix (IDs 48-52)
         print("\nVerifying 5-City Retail Matrix (GOLD_100G_999)...")
         for city_code, expected_src_id, city_name in FIVE_CITIES:
-            row = db.execute(
-                select(BullionLatestRate).where(
-                    BullionLatestRate.product_id == "GOLD_100G_999",
-                    BullionLatestRate.city_code == city_code,
-                )
-            ).scalar_one_or_none()
+            row = get_latest_rate_record(db, "GOLD_100G_999", city_code, has_provider_id)
 
             if not row:
                 errors.append(f"Retail matrix row missing for city: {city_code} (product: GOLD_100G_999)")
@@ -124,10 +203,15 @@ def verify_collection() -> int:
             if row.validation_status != "VALID":
                 errors.append(f"City {city_code} status is '{row.validation_status}' (expected VALID).")
 
+            prov_id = getattr(row, "provider_id", "kjpl")
+            if prov_id != "kjpl":
+                errors.append(f"City {city_code} provider_id is '{prov_id}' (expected kjpl).")
+
             city_freshness = classify_freshness(row.source_published_at, rate_type=row.rate_type)
             city_results.append({
                 "city_code": city_code,
                 "city_name": city_name,
+                "provider_id": prov_id,
                 "source_product_id": row.source_product_id or expected_src_id,
                 "product_id": row.product_id,
                 "purity": purity_val,
@@ -138,38 +222,38 @@ def verify_collection() -> int:
                 "freshness": city_freshness,
                 "validation_status": row.validation_status,
             })
-            print(f"  • {city_name:<11} (Src #{row.source_product_id or expected_src_id}): ₹{rate_price:,.2f}/{row.unit} | Status: {row.validation_status} | Freshness: {city_freshness}")
+            print(f"  • {city_name:<11} (Src #{row.source_product_id or expected_src_id}): ₹{rate_price:,.2f}/{row.unit} | Provider: {prov_id} | Status: {row.validation_status} | Freshness: {city_freshness}")
 
         # 3. Verify Wholesale Bar Quote (ID 47: GOLD_1KG_9999)
-        id47 = db.execute(
-            select(BullionLatestRate).where(
-                BullionLatestRate.product_id == "GOLD_1KG_9999",
-                BullionLatestRate.city_code == "ALL_INDIA",
-            )
-        ).scalar_one_or_none()
+        id47 = get_latest_rate_record(db, "GOLD_1KG_9999", "ALL_INDIA", has_provider_id)
         if id47:
             p47 = float(id47.latest_price or 0)
-            print(f"✅ Wholesale 1KG 99.99 (Src #47): ₹{p47:,.2f}/{id47.unit} | Status: {id47.validation_status}")
+            prov_id = getattr(id47, "provider_id", "kjpl")
+            print(f"✅ Wholesale 1KG 99.99 (Src #47): ₹{p47:,.2f}/{id47.unit} | Provider: {prov_id} | Status: {id47.validation_status}")
             benchmark_results.append({
                 "product_id": id47.product_id,
                 "city_code": id47.city_code,
+                "provider_id": prov_id,
                 "price": p47,
                 "unit": id47.unit,
                 "validation_status": id47.validation_status,
             })
 
         # 4. Verify Append-Only Observations Ledger Read-Back
-        total_obs = db.scalar(select(func.count(BullionRateObservation.id))) or 0
-        recent_obs = db.execute(
-            select(BullionRateObservation)
-            .order_by(BullionRateObservation.id.desc())
-            .limit(10)
-        ).scalars().all()
+        obs_cols = [c["name"] for c in insp.get_columns("bullion_rate_observations")]
+        has_obs_provider_id = "provider_id" in obs_cols
+        if has_obs_provider_id:
+            total_obs = db.scalar(select(func.count(BullionRateObservation.id))) or 0
+        else:
+            total_obs = db.scalar(sa_text("SELECT COUNT(id) FROM bullion_rate_observations")) or 0
+
+        recent_obs = get_recent_observations(db, has_obs_provider_id, limit=10)
 
         print(f"\n✅ Total historical observations in ledger: {total_obs}")
         print("Recent observations audit:")
         for o in recent_obs[:5]:
-            print(f"  ID #{o.id}: {o.city_code} {o.product_id} = ₹{float(o.price):,.2f} (Pub: {o.source_published_at})")
+            prov_id = getattr(o, "provider_id", "kjpl")
+            print(f"  ID #{o.id}: [{prov_id}] {o.city_code} {o.product_id} = ₹{float(o.price):,.2f} (Pub: {o.source_published_at})")
 
     finally:
         db.close()

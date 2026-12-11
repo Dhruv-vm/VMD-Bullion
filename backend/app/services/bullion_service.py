@@ -1,13 +1,14 @@
 from __future__ import annotations
 
 import csv
+import logging
 import os
 from datetime import datetime, timezone
 from decimal import Decimal
 from pathlib import Path
 from typing import Any
 from zoneinfo import ZoneInfo
-from sqlalchemy import select, desc
+from sqlalchemy import select, desc, func, or_
 from sqlalchemy.orm import Session
 
 from app.db.session import SessionLocal, ENVIRONMENT, IS_POSTGRES, check_database_health
@@ -28,6 +29,7 @@ from app.services.data_service import (
 from app.services.kjpl.live_rate_service import live_city_cache, is_non_persistent_city_feed
 
 IST = ZoneInfo("Asia/Kolkata")
+logger = logging.getLogger(__name__)
 PROJECT_ROOT = Path(__file__).resolve().parent.parent.parent.parent
 CITY_RATES_CSV = Path(os.environ.get("VMD_CITY_RATES_CSV", str(PROJECT_ROOT / "data/kjpl/city_rates.csv")))
 
@@ -90,6 +92,7 @@ def _serialize_latest_rate(
     )
 
     return {
+        "provider_id": getattr(rate_obj, "provider_id", "kjpl") or "kjpl",
         "city_code": city_obj.city_code,
         "city_display_name": city_obj.display_name,
         "product_id": prod_obj.product_id,
@@ -185,6 +188,7 @@ def _read_latest_rates_from_csv() -> list[dict[str, Any]]:
         freshness = get_freshness_details(obs_dt, rate_type=rate_type)
 
         items.append({
+            "provider_id": "kjpl",
             "city_code": city,
             "city_display_name": row.get("city_display_name", city),
             "product_id": prod,
@@ -220,6 +224,7 @@ def get_latest_city_rates(
     city_code: str | None = None,
     metal: str | None = None,
     include_deprecated: bool = False,
+    provider_id: str | None = None,
     db: Session | None = None,
 ) -> list[dict[str, Any]]:
     own = False
@@ -246,6 +251,8 @@ def get_latest_city_rates(
             stmt = stmt.where(BullionLatestRate.city_code == normalize_city_code(city_code))
         if metal:
             stmt = stmt.where(BullionProduct.metal == metal.upper())
+        if provider_id:
+            stmt = stmt.where(func.lower(BullionLatestRate.provider_id) == provider_id.lower().strip())
 
         rows = db.execute(stmt).all()
         if rows:
@@ -266,9 +273,97 @@ def get_latest_city_rates(
                 )
                 for rate_obj, prod_obj, city_obj in rows
             ]
-    except Exception:
-        if ENVIRONMENT == "production":
-            raise
+    except Exception as exc:
+        db.rollback()
+        logger.warning("Error querying BullionLatestRate with provider_id: %s. Attempting legacy schema query.", exc)
+        try:
+            from sqlalchemy import text as sa_text
+            from types import SimpleNamespace
+            where_clauses = ["r.validation_status IN ('VALID', 'SUSPECT')"]
+            params: dict[str, Any] = {}
+            if not include_deprecated:
+                where_clauses.append("p.is_active = TRUE")
+            if city_code:
+                where_clauses.append("r.city_code = :city")
+                params["city"] = normalize_city_code(city_code)
+            if metal:
+                where_clauses.append("p.metal = :metal")
+                params["metal"] = metal.upper()
+            where_sql = " AND ".join(where_clauses)
+            legacy_sql = sa_text(f"""
+                SELECT r.id, r.city_code, r.product_id, r.latest_price, r.buy_price, r.previous_price,
+                       r.change_inr, r.change_pct, r.normalized_price_per_gram, r.product_weight_grams,
+                       r.currency, r.unit, r.rate_type, r.source_product_id, r.validation_status,
+                       r.source_published_at, r.last_collected_at, r.last_verified_at, r.freshness_status, r.source_url,
+                       p.product_name, p.metal, p.purity, p.weight, p.is_active, p.source_product_id as p_source_product_id,
+                       c.display_name, c.sort_order
+                FROM bullion_latest_rates r
+                JOIN bullion_products p ON r.product_id = p.product_id
+                JOIN bullion_cities c ON r.city_code = c.city_code
+                WHERE {where_sql}
+                ORDER BY c.sort_order, p.metal, p.product_name
+            """)
+            raw_rows = db.execute(legacy_sql, params).mappings().all()
+            if raw_rows:
+                sources = {
+                    s.source_name: s.current_status
+                    for s in db.execute(select(DataSourceStatus)).scalars().all()
+                }
+                result_items = []
+                for r in raw_rows:
+                    rate_obj = SimpleNamespace(
+                        id=r["id"],
+                        city_code=r["city_code"],
+                        product_id=r["product_id"],
+                        latest_price=r["latest_price"],
+                        buy_price=r["buy_price"],
+                        previous_price=r["previous_price"],
+                        change_inr=r["change_inr"],
+                        change_pct=r["change_pct"],
+                        normalized_price_per_gram=r["normalized_price_per_gram"],
+                        product_weight_grams=r["product_weight_grams"],
+                        currency=r["currency"],
+                        unit=r["unit"],
+                        rate_type=r["rate_type"],
+                        source_product_id=r["source_product_id"],
+                        validation_status=r["validation_status"],
+                        source_published_at=r["source_published_at"],
+                        last_collected_at=r["last_collected_at"],
+                        last_verified_at=r["last_verified_at"],
+                        freshness_status=r["freshness_status"],
+                        source_url=r["source_url"],
+                        provider_id="kjpl",
+                    )
+                    prod_obj = SimpleNamespace(
+                        product_id=r["product_id"],
+                        product_name=r["product_name"],
+                        metal=r["metal"],
+                        purity=r["purity"],
+                        weight=r["weight"],
+                        is_active=r["is_active"],
+                        source_product_id=r["p_source_product_id"],
+                    )
+                    city_obj = SimpleNamespace(
+                        city_code=r["city_code"],
+                        display_name=r["display_name"],
+                        sort_order=r["sort_order"],
+                    )
+                    result_items.append(
+                        _serialize_latest_rate(
+                            rate_obj,
+                            prod_obj,
+                            city_obj,
+                            market_status_str=indian_mkt_status if indian_mkt_status == "SUNDAY_CLOSED" else None,
+                            source_unavailable=(
+                                sources.get("KJPL_MJDTA" if rate_obj.rate_type == "MJDTA_BENCHMARK" else "KJPL_LIVE") == "DOWN"
+                            ),
+                        )
+                    )
+        except Exception as f_exc:
+            logger.error("Legacy schema fallback also failed: %s", f_exc)
+            if ENVIRONMENT == "production":
+                raise
+
     finally:
         if own:
             db.close()
@@ -281,6 +376,8 @@ def get_latest_city_rates(
             csv_rates = [r for r in csv_rates if r["city_code"] == norm]
         if metal:
             csv_rates = [r for r in csv_rates if r["metal"] == metal.upper()]
+        if provider_id:
+            csv_rates = [r for r in csv_rates if r.get("provider_id", "kjpl") == provider_id.lower().strip()]
         result_items = csv_rates
 
     # Overlay / merge in-memory cached rates for the five non-persistent city feeds (IDs 48-52)
@@ -656,6 +753,45 @@ def get_bullion_history(
 
         stmt = stmt.offset(offset).limit(min(limit, 1000))
         results = db.execute(stmt).scalars().all()
+    except Exception as exc:
+        db.rollback()
+        logger.warning("Error querying BullionRateObservation with provider_id: %s. Attempting legacy query.", exc)
+        try:
+            from sqlalchemy import text as sa_text
+            from types import SimpleNamespace
+            where_clauses = []
+            params: dict[str, Any] = {"limit": min(limit, 1000), "offset": offset}
+            if not include_quarantined:
+                where_clauses.append("validation_status IN ('VALID', 'SUSPECT')")
+            if city_code:
+                where_clauses.append("city_code = :city")
+                params["city"] = normalize_city_code(city_code)
+            if product_id:
+                if product_id in ("MJDTA_GOLD_22K", "MJDTA_GOLD_24K"):
+                    where_clauses.append("product_id IN ('MJDTA_GOLD_22K', 'MJDTA_GOLD_24K')")
+                elif product_id in ("MJDTA_GOLD_22K_GST", "MJDTA_GOLD_24K_GST"):
+                    where_clauses.append("product_id IN ('MJDTA_GOLD_22K_GST', 'MJDTA_GOLD_24K_GST')")
+                else:
+                    where_clauses.append("product_id = :prod")
+                    params["prod"] = product_id
+            where_sql = ("WHERE " + " AND ".join(where_clauses)) if where_clauses else ""
+            legacy_sql = sa_text(f"""
+                SELECT id, city_code, product_id, price, buy_price, currency, rate_type, unit,
+                       source_name, source_product_id, raw_source_name, product_weight_grams,
+                       original_price, original_unit, normalized_price_per_gram, source_url,
+                       source_published_at, observed_at, validation_status, is_changed, freshness_status
+                FROM bullion_rate_observations
+                {where_sql}
+                ORDER BY observed_at DESC
+                LIMIT :limit OFFSET :offset
+            """)
+            raw_rows = db.execute(legacy_sql, params).mappings().all()
+            results = [SimpleNamespace(**r, provider_id=None) for r in raw_rows]
+        except Exception as f_exc:
+            logger.error("Legacy observation fallback query also failed: %s", f_exc)
+            results = []
+
+    try:
         if results:
             out = []
             for obs in results:
@@ -907,6 +1043,166 @@ def get_bullion_dashboard(
             "history": history,
             "system_status": summary.get("system_status", "Unavailable"),
             "last_successful_observation": summary.get("last_successful_observation"),
+        }
+    finally:
+        if own:
+            db.close()
+
+
+def get_provider_history(
+    provider_id: str | None = None,
+    city_code: str | None = None,
+    product_id: str | None = None,
+    limit: int = 50,
+    offset: int = 0,
+    include_quarantined: bool = False,
+    db: Session | None = None,
+) -> dict[str, Any]:
+    """
+    Retrieve historical rate observations across bullion providers with pagination and metadata.
+    """
+    own = False
+    if db is None:
+        db = SessionLocal()
+        own = True
+
+    try:
+        from app.services.providers.normalizer import map_kjpl_product_to_axes, normalize_purity
+        from app.services.providers.base import NormalizedObservation
+
+        stmt = select(BullionRateObservation).order_by(desc(BullionRateObservation.observed_at))
+        count_stmt = select(func.count(BullionRateObservation.id))
+
+        if not include_quarantined:
+            stmt = stmt.where(BullionRateObservation.validation_status.in_(["VALID", "SUSPECT"]))
+            count_stmt = count_stmt.where(BullionRateObservation.validation_status.in_(["VALID", "SUSPECT"]))
+
+        if provider_id:
+            pid_lower = provider_id.strip().lower()
+            stmt = stmt.where(
+                or_(
+                    func.lower(BullionRateObservation.provider_id) == pid_lower,
+                    func.lower(BullionRateObservation.source_name) == pid_lower,
+                )
+            )
+            count_stmt = count_stmt.where(
+                or_(
+                    func.lower(BullionRateObservation.provider_id) == pid_lower,
+                    func.lower(BullionRateObservation.source_name) == pid_lower,
+                )
+            )
+
+        if city_code:
+            norm_city = normalize_city_code(city_code)
+            stmt = stmt.where(BullionRateObservation.city_code == norm_city)
+            count_stmt = count_stmt.where(BullionRateObservation.city_code == norm_city)
+
+        if product_id:
+            stmt = stmt.where(BullionRateObservation.product_id == product_id.strip())
+            count_stmt = count_stmt.where(BullionRateObservation.product_id == product_id.strip())
+
+        try:
+            total_count = db.execute(count_stmt).scalar() or 0
+            paginated_stmt = stmt.offset(offset).limit(min(limit, 1000))
+            results = db.execute(paginated_stmt).scalars().all()
+        except Exception as q_exc:
+            db.rollback()
+            logger.warning(f"Error querying provider history with provider_id column: {q_exc}. Falling back to legacy query.")
+            from sqlalchemy import text
+            from types import SimpleNamespace
+
+            where_clauses = []
+            params: dict[str, Any] = {"limit": min(limit, 1000), "offset": offset}
+            if not include_quarantined:
+                where_clauses.append("validation_status IN ('VALID', 'SUSPECT')")
+            if provider_id:
+                where_clauses.append("LOWER(source_name) = :pid")
+                params["pid"] = provider_id.strip().lower()
+            if city_code:
+                where_clauses.append("city_code = :city")
+                params["city"] = normalize_city_code(city_code)
+            if product_id:
+                where_clauses.append("product_id = :prod")
+                params["prod"] = product_id.strip()
+
+            where_str = ("WHERE " + " AND ".join(where_clauses)) if where_clauses else ""
+            legacy_count_sql = text(f"SELECT COUNT(id) FROM bullion_rate_observations {where_str}")
+            legacy_rows_sql = text(f"""
+                SELECT id, city_code, product_id, price, buy_price, currency, rate_type, unit,
+                       source_name, source_product_id, raw_source_name, product_weight_grams,
+                       original_price, original_unit, normalized_price_per_gram, source_url,
+                       source_published_at, observed_at, validation_status, quarantine_reason
+                FROM bullion_rate_observations
+                {where_str}
+                ORDER BY observed_at DESC
+                LIMIT :limit OFFSET :offset
+            """)
+            try:
+                total_count = db.execute(legacy_count_sql, params).scalar() or 0
+                raw_rows = db.execute(legacy_rows_sql, params).mappings().all()
+                results = [SimpleNamespace(**r, provider_id=None) for r in raw_rows]
+            except Exception as f_exc:
+                logger.error(f"Fallback query also failed: {f_exc}")
+                total_count = 0
+                results = []
+
+        items = []
+        for obs in results:
+            prov_id = (getattr(obs, "provider_id", None) or obs.source_name or "kjpl").lower()
+            prov_name = "KJPL Bullion" if prov_id == "kjpl" else obs.source_name
+
+            canonical_pid = (
+                "MJDTA_GOLD_22K" if obs.product_id in ("MJDTA_GOLD_24K", "MJDTA_GOLD_22K")
+                else "MJDTA_GOLD_22K_GST" if obs.product_id in ("MJDTA_GOLD_24K_GST", "MJDTA_GOLD_22K_GST")
+                else obs.product_id
+            )
+
+            metal, purity_class, fineness, unit_basis, rate_type_class, gst_status, city_scope = (
+                map_kjpl_product_to_axes(canonical_pid, obs.rate_type, obs.city_code)
+            )
+
+            comp_hash = NormalizedObservation.compute_comparability_hash(
+                metal=metal,
+                purity_class=purity_class,
+                unit_basis=unit_basis,
+                rate_type_class=rate_type_class,
+                gst_status=gst_status,
+                currency=obs.currency,
+                city_scope=city_scope,
+            )
+
+            price_val = float(obs.normalized_price_per_gram) if obs.normalized_price_per_gram is not None else float(obs.price)
+
+            items.append({
+                "id": obs.id,
+                "provider_id": prov_id,
+                "provider_name": prov_name,
+                "canonical_product_id": canonical_pid,
+                "city_code": obs.city_code,
+                "metal": metal.value,
+                "purity": float(fineness),
+                "purity_class": purity_class.value,
+                "rate_type": obs.rate_type,
+                "rate_type_class": rate_type_class.value,
+                "price_per_gram": price_val,
+                "buy_price_per_gram": float(obs.buy_price) if obs.buy_price is not None else None,
+                "currency": obs.currency,
+                "unit": obs.unit,
+                "source_published_at": obs.source_published_at.isoformat() if obs.source_published_at else None,
+                "observed_at": obs.observed_at.isoformat() if obs.observed_at else datetime.now(timezone.utc).isoformat(),
+                "validation_status": obs.validation_status,
+                "quarantine_reason": obs.quarantine_reason,
+                "comparability_hash": comp_hash,
+            })
+
+        return {
+            "items": items,
+            "total_count": total_count,
+            "limit": limit,
+            "offset": offset,
+            "filtered_provider": provider_id,
+            "filtered_city": city_code,
+            "filtered_product": product_id,
         }
     finally:
         if own:

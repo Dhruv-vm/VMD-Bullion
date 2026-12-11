@@ -6,6 +6,7 @@ from fastapi import FastAPI, Response, status
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.api.routes.bullion import router as bullion_router
+from app.api.routes.providers import router as providers_router
 from app.api.routes.data_monitor import router as data_monitor_router
 from app.api.routes.kjpl import router as kjpl_router
 from app.api.routes.market import router as market_router
@@ -75,6 +76,7 @@ app.add_middleware(
 )
 
 app.include_router(bullion_router)
+app.include_router(providers_router)
 app.include_router(data_monitor_router)
 app.include_router(kjpl_router)
 app.include_router(market_router)
