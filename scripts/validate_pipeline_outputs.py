@@ -47,6 +47,12 @@ def validate_pipeline_outputs(root_dir: Path | None = None) -> tuple[bool, list[
             times = pd.to_datetime(df_kjpl["event_time"], utc=True)
             if not times.is_monotonic_increasing:
                 errors.append("kjpl_events.csv event_time is not strictly monotonic increasing")
+            if times.duplicated().any():
+                errors.append("kjpl_events.csv contains duplicate event_time values")
+            if "timestamp_status" in df_kjpl.columns:
+                bad_ts = df_kjpl[~df_kjpl["timestamp_status"].isin(["VALID_EXPLICIT_TIMESTAMP", "INFERRED_SAME_IST_DAY_CLOCK_ONLY"])]
+                if not bad_ts.empty:
+                    errors.append(f"kjpl_events.csv contains {len(bad_ts)} ineligible timestamp_status rows")
 
             # Verify zero-lookahead: last row must not have future target
             if not pd.isna(df_kjpl.iloc[-1]["next_event_gold"]):
@@ -92,6 +98,17 @@ def validate_pipeline_outputs(root_dir: Path | None = None) -> tuple[bool, list[
             scores = df_news["sentiment_score"].dropna()
             if (scores < -1.0).any() or (scores > 1.0).any():
                 errors.append("analyzed_news.csv contains sentiment_scores outside [-1.0, 1.0]")
+
+            # Verify zero synthetic fixtures or duplicate canonical URLs
+            from app.services.sentiment.provenance import is_synthetic_fixture_url, compute_canonical_url
+            syn_mask = df_news.apply(
+                lambda r: is_synthetic_fixture_url(str(r.get("url") or ""), str(r.get("source") or "")),
+                axis=1,
+            )
+            if syn_mask.any():
+                errors.append(f"analyzed_news.csv contains {int(syn_mask.sum())} synthetic seed fixture rows")
+            if df_news["url"].astype(str).apply(compute_canonical_url).duplicated().any():
+                errors.append("analyzed_news.csv contains duplicate canonical URLs")
         except Exception as e:
             errors.append(f"Failed to parse analyzed_news.csv: {e}")
 
@@ -123,6 +140,11 @@ def validate_pipeline_outputs(root_dir: Path | None = None) -> tuple[bool, list[
                 ev_times = pd.to_datetime(df_train.loc[df_train["market_observed_at"].notna(), "event_time"], utc=True)
                 if not (mkt_times <= ev_times).all():
                     errors.append("gold_training_dataset.csv contains market_observed_at > event_time (lookahead leakage)")
+
+            # Verify no merge suffix collisions
+            suffix_cols = [c for c in df_train.columns if c.endswith("_x") or c.endswith("_y")]
+            if suffix_cols:
+                errors.append(f"gold_training_dataset.csv contains duplicate merge suffix columns: {suffix_cols}")
         except Exception as e:
             errors.append(f"Failed to parse gold_training_dataset.csv: {e}")
 

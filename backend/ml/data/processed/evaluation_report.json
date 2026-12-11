@@ -1,9 +1,12 @@
 {
   "status": "INSUFFICIENT_DATA_FOR_SUPERVISED_TRAINING",
-  "timestamp": "2026-11-11T22:15:23.376643+00:00",
+  "timestamp": "2026-12-01T12:46:23.952717+00:00",
   "dataset_metadata": {
-    "total_events_in_dataset": 47,
-    "usable_complete_rows": 43,
+    "total_events_in_dataset": 46,
+    "usable_complete_rows": 34,
+    "usable_market_core_rows": 43,
+    "chronological_walk_forward_folds": 28,
+    "validation_scheme": "Chronological Expanding-Window Walk-Forward (Zero Random Shuffle)",
     "min_required_threshold": 50,
     "remaining_events_needed": 7,
     "target_variable": "next_event_gold",
@@ -29,14 +32,16 @@
   "baseline_benchmarks": {
     "naive_persistence": {
       "description": "Predicts next event rate equals current rate (y_hat = current_price)",
-      "mae_inr_per_g": 89.53,
-      "rmse_inr_per_g": 123.09
+      "evaluated_rows": 43,
+      "mae_inr_per_g": 92.09,
+      "rmse_inr_per_g": 124.22
     },
     "sma_3_event": {
       "description": "3-event rolling simple moving average",
-      "mae_inr_per_g": 165.89,
-      "rmse_inr_per_g": 213.32
+      "evaluated_rows": 43,
+      "mae_inr_per_g": 164.77,
+      "rmse_inr_per_g": 210.98
     }
   },
-  "recommendation": "Current sample size (43 events) is below the minimum statistical requirement (50 events). Continue daily genuine data collection. Complex machine learning inference should remain disabled until at least 50 continuous daily trading sessions have been observed."
+  "recommendation": "Current sample size (43 complete market-core rows, 34 complete market+genuine-news rows) is below the minimum statistical requirement (50 events). Continue daily genuine data collection. Complex machine learning training should remain disabled until at least 50 valid unique trading sessions have been observed."
 }
