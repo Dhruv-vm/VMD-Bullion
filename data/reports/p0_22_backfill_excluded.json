@@ -1,0 +1,125 @@
+{
+  "excluded_count": 15,
+  "items": [
+    {
+      "source_file": "kjpl_rates.csv",
+      "row": 2,
+      "product_id": "MJDTA_GOLD_22K",
+      "city_code": "CHENNAI",
+      "observed_at": "2026-09-20T10:00:56.408893+00:00",
+      "source_published_at": "2026-09-20T03:59:00+00:00",
+      "published_time_raw": "Time : 09:29 am",
+      "price": 14285.0,
+      "reason": "sunday_carryover_or_closed_market"
+    },
+    {
+      "source_file": "kjpl_rates.csv",
+      "row": 2,
+      "product_id": "MJDTA_SILVER",
+      "city_code": "CHENNAI",
+      "observed_at": "2026-09-20T10:00:56.408893+00:00",
+      "source_published_at": "2026-09-20T03:59:00+00:00",
+      "published_time_raw": "Time : 09:29 am",
+      "price": 260.0,
+      "reason": "sunday_carryover_or_closed_market"
+    },
+    {
+      "source_file": "kjpl_rates.csv",
+      "row": 39,
+      "product_id": "MJDTA_GOLD_22K",
+      "city_code": "CHENNAI",
+      "observed_at": "2026-11-01T11:21:53.598915+00:00",
+      "source_published_at": "2026-11-01T04:07:00+00:00",
+      "published_time_raw": "Time : 09:37 am",
+      "price": 12730.0,
+      "reason": "sunday_carryover_or_closed_market"
+    },
+    {
+      "source_file": "kjpl_rates.csv",
+      "row": 39,
+      "product_id": "MJDTA_SILVER",
+      "city_code": "CHENNAI",
+      "observed_at": "2026-11-01T11:21:53.598915+00:00",
+      "source_published_at": "2026-11-01T04:07:00+00:00",
+      "published_time_raw": "Time : 09:37 am",
+      "price": 200.0,
+      "reason": "sunday_carryover_or_closed_market"
+    },
+    {
+      "source_file": "city_rates.csv",
+      "row": 1,
+      "product_id": "MJDTA_GOLD_22K",
+      "city_code": "CHENNAI",
+      "observed_at": "2026-11-01T11:21:54.322163+00:00",
+      "source_published_at": "2026-11-01T04:07:00+00:00",
+      "published_time_raw": "Time : 09:37 am",
+      "price": 12730.0,
+      "reason": "sunday_carryover_or_closed_market"
+    },
+    {
+      "source_file": "city_rates.csv",
+      "row": 2,
+      "product_id": "MJDTA_SILVER",
+      "city_code": "CHENNAI",
+      "observed_at": "2026-11-01T11:21:54.322163+00:00",
+      "source_published_at": "2026-11-01T04:07:00+00:00",
+      "published_time_raw": "Time : 09:37 am",
+      "price": 200.0,
+      "reason": "sunday_carryover_or_closed_market"
+    },
+    {
+      "source_file": "city_rates.csv",
+      "row": 3,
+      "product_id": "MJDTA_GOLD_22K",
+      "reason": "duplicate_in_archive"
+    },
+    {
+      "source_file": "city_rates.csv",
+      "row": 4,
+      "product_id": "MJDTA_GOLD_22K",
+      "reason": "duplicate_in_archive"
+    },
+    {
+      "source_file": "city_rates.csv",
+      "row": 5,
+      "product_id": "MJDTA_SILVER",
+      "reason": "duplicate_in_archive"
+    },
+    {
+      "source_file": "city_rates.csv",
+      "row": 6,
+      "product_id": "MJDTA_GOLD_22K",
+      "reason": "duplicate_in_archive"
+    },
+    {
+      "source_file": "city_rates.csv",
+      "row": 7,
+      "product_id": "MJDTA_GOLD_22K",
+      "reason": "duplicate_in_archive"
+    },
+    {
+      "source_file": "city_rates.csv",
+      "row": 8,
+      "product_id": "MJDTA_GOLD_22K",
+      "reason": "duplicate_in_archive"
+    },
+    {
+      "source_file": "city_rates.csv",
+      "row": 9,
+      "product_id": "MJDTA_GOLD_22K",
+      "reason": "duplicate_in_archive"
+    },
+    {
+      "source_file": "city_rates.csv",
+      "row": 10,
+      "product_id": "MJDTA_SILVER",
+      "reason": "duplicate_in_archive"
+    },
+    {
+      "source_file": "city_rates.csv",
+      "row": 11,
+      "product_id": "MJDTA_GOLD_22K",
+      "reason": "duplicate_in_archive"
+    }
+  ]
+}

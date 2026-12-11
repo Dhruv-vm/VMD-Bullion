@@ -75,6 +75,61 @@ def load_market_data() -> pd.DataFrame:
     return df
 
 
+def load_spot_observations_from_db(db_session) -> pd.DataFrame:
+    """
+    Read-only loader extracting KJPL international spot FX & metal quotes
+    (KJPL_SPOT_USDINR, KJPL_SPOT_GOLD_USD, KJPL_SPOT_SILVER_USD) from Neon/SQLite
+    bullion_rate_observations without using decommissioned Yahoo Finance feeds.
+    """
+    from sqlalchemy import text as sa_text
+
+    rows = db_session.execute(
+        sa_text("""
+            SELECT product_id, price, observed_at
+            FROM bullion_rate_observations
+            WHERE product_id IN ('KJPL_SPOT_GOLD_USD', 'KJPL_SPOT_SILVER_USD', 'KJPL_SPOT_USDINR')
+              AND validation_status = 'VALID'
+            ORDER BY observed_at ASC
+        """)
+    ).mappings().all()
+
+    if not rows:
+        return pd.DataFrame(columns=["observed_at", "usdinr", "xauusd", "xagusd", "source"])
+
+    df_raw = pd.DataFrame([dict(r) for r in rows])
+    df_raw["observed_at"] = pd.to_datetime(df_raw["observed_at"], utc=True, errors="coerce")
+    df_raw["price"] = pd.to_numeric(df_raw["price"], errors="coerce")
+    df_raw = df_raw.dropna(subset=["observed_at", "price"])
+
+    piv = df_raw.pivot_table(
+        index="observed_at",
+        columns="product_id",
+        values="price",
+        aggfunc="last",
+    ).reset_index()
+
+    piv = piv.rename(
+        columns={
+            "KJPL_SPOT_USDINR": "usdinr",
+            "KJPL_SPOT_GOLD_USD": "xauusd",
+            "KJPL_SPOT_SILVER_USD": "xagusd",
+        }
+    )
+    for col in ("usdinr", "xauusd", "xagusd"):
+        if col not in piv.columns:
+            piv[col] = pd.NA
+        else:
+            piv[col] = pd.to_numeric(piv[col], errors="coerce")
+
+    piv = piv.dropna(subset=["observed_at", "usdinr", "xauusd", "xagusd"])
+    piv["source"] = "KJPL_SPOT"
+    return (
+        piv[["observed_at", "usdinr", "xauusd", "xagusd", "source"]]
+        .sort_values("observed_at")
+        .reset_index(drop=True)
+    )
+
+
 def get_previous_value(
     df: pd.DataFrame,
     timestamp: pd.Timestamp,
