@@ -20,7 +20,11 @@ os.environ.setdefault("DB_USE_NULLPOOL", "true")
 # Ensure backend is on PYTHONPATH
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "backend"))
 
-from app.services.kjpl.city_parser import parse_kjpl_all_city_rates, parse_kjpl_live_feed
+from app.services.kjpl.city_parser import (
+    detect_identical_city_rates,
+    parse_kjpl_all_city_rates,
+    parse_kjpl_live_feed,
+)
 from app.services.kjpl.persistence import (
     persist_parsed_payload,
     CITY_RATES_CSV,
@@ -160,6 +164,51 @@ def _print_structured_item_logs(run_id: str, item_logs: list[dict[str, Any]]) ->
         print(f"  [COLLECTOR_ITEM] {json.dumps(record, default=str)}")
 
 
+def _print_unknown_records(run_id: str, unknown_records: list[dict[str, Any]]) -> None:
+    """Log unrecognised KJPL source records without persisting them as valid bullion rates."""
+    import json
+    for entry in unknown_records:
+        record = {"collector_run_id": run_id, **entry}
+        print(f"  [UNKNOWN_SOURCE_RECORD] {json.dumps(record, default=str)}")
+
+
+def _build_coverage_report(
+    payload: Any,
+    db_result: dict[str, Any],
+    *,
+    expected_products: tuple[str, ...],
+    expected_cities: tuple[str, ...] = (),
+) -> dict[str, Any]:
+    """Build a structured collector coverage report from parsed payload and DB persistence outcomes."""
+    item_logs = db_result.get("item_logs", [])
+    present_products = {r.product_id for r in payload.city_rates}
+    present_cities = {r.city_code for r in payload.city_rates}
+    inserted = db_result.get("records_inserted", 0)
+    updated = sum(1 for i in item_logs if i.get("persistence_result") == "UPDATED_CHANGED")
+    unchanged = db_result.get("records_unchanged", 0)
+    suppressed = sum(
+        1 for i in item_logs
+        if str(i.get("persistence_result", "")).startswith("DEDUP_")
+    )
+    return {
+        "pipeline": payload.pipeline,
+        "raw_records_received": getattr(payload, "raw_records_received", len(payload.city_rates)),
+        "recognised_records": len(payload.city_rates) + len(payload.quarantined_rates),
+        "unknown_records_count": len(getattr(payload, "unknown_records", []) or []),
+        "valid_records": len(payload.city_rates),
+        "quarantined_records": len(payload.quarantined_rates),
+        "new_observations_inserted": inserted,
+        "duplicate_observations_suppressed": suppressed,
+        "latest_rates_updated": updated,
+        "latest_rates_unchanged": unchanged,
+        "missing_products": [p for p in expected_products if p not in present_products],
+        "missing_cities": [c for c in expected_cities if c not in present_cities],
+        "source_timestamp": payload.source_updated_at.isoformat() if payload.source_updated_at else None,
+        "collection_timestamp": payload.observed_at.isoformat() if payload.observed_at else None,
+        "five_city_provenance": detect_identical_city_rates(payload.city_rates) if expected_cities else None,
+    }
+
+
 def run_kjpl_snapshot_collection(
     session: requests.Session | None = None,
     *,
@@ -219,6 +268,21 @@ def run_kjpl_snapshot_collection(
     duration = round(time.time() - start_time, 2)
     print(f"[KJPL SNAPSHOT] Parsed {live_payload.raw_products_count} valid ({len(live_payload.quarantined_rates)} quarantined).")
     _print_structured_item_logs(run_id, res.get("item_logs", []))
+    _print_unknown_records(run_id, getattr(live_payload, "unknown_records", []) or [])
+    coverage_report = _build_coverage_report(
+        live_payload,
+        res,
+        expected_products=(
+            "GOLD_1KG_9999",
+            "GOLD_100G_999",
+            "KJPL_SPOT_GOLD_USD",
+            "KJPL_SPOT_SILVER_USD",
+            "KJPL_SPOT_USDINR",
+        ),
+        expected_cities=("CHENNAI", "BENGALURU", "MUMBAI", "COIMBATORE", "HYDERABAD"),
+    )
+    import json as _json
+    print(f"  [COVERAGE_REPORT] {_json.dumps(coverage_report, default=str)}")
 
     try:
         from app.db.session import SessionLocal
@@ -245,6 +309,7 @@ def run_kjpl_snapshot_collection(
         "duration_seconds": duration,
         "live_payload": live_payload,
         "persistence": res,
+        "coverage_report": coverage_report,
     }
 
 
@@ -366,6 +431,21 @@ def run_collection(
         mirror_csv=mirror_csv,
     )
     _print_structured_item_logs(run_id, db_result.get("item_logs", []))
+    mjdta_coverage = _build_coverage_report(
+        payload,
+        db_result,
+        expected_products=(
+            "MJDTA_GOLD_22K",
+            "MJDTA_GOLD_22K_GST",
+            "MJDTA_SILVER",
+            "MJDTA_SILVER_GST",
+            "LBMA_GOLD_AM_USD",
+            "LBMA_GOLD_PM_USD",
+            "LBMA_SILVER_USD",
+        ),
+    )
+    import json as _json
+    print(f"  [COVERAGE_REPORT] {_json.dumps(mjdta_coverage, default=str)}")
     duration = round(time.time() - start_time, 2)
 
     if payload.mjdta_gold and mirror_csv:
@@ -419,7 +499,9 @@ def run_collection(
             "records_quarantined": db_result.get("records_quarantined", 0) + snap_pers.get("records_quarantined", 0),
         },
         "mjdta_persistence": db_result,
+        "mjdta_coverage": mjdta_coverage,
         "snapshot_persistence": snap_pers if snapshot_res else None,
+        "snapshot_coverage": snapshot_res.get("coverage_report") if snapshot_res else None,
     }
 
 

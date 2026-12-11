@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from datetime import datetime
+from typing import Any
 from pydantic import BaseModel, Field
 
 
@@ -54,5 +55,7 @@ class ParsedKJPLPayload(BaseModel):
     mjdta_silver_with_gst: float | None = None
     city_rates: list[ParsedCityRate] = Field(default_factory=list)
     quarantined_rates: list[ParsedCityRate] = Field(default_factory=list)
+    unknown_records: list[dict[str, Any]] = Field(default_factory=list)
+    raw_records_received: int = 0
     raw_products_count: int = 0
     extraction_errors: list[str] = Field(default_factory=list)

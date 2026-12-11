@@ -18,8 +18,16 @@ from app.services.bullion_service import (
     get_city_comparison,
     get_bullion_summary,
     get_bullion_history,
+    get_provider_history,
     get_bullion_dashboard,
     normalize_city_code,
+)
+from app.services.providers.registry import registry
+from app.services.providers.comparison import RateComparisonEngine
+from app.services.providers.schemas import (
+    ProviderRateItem,
+    MultiProviderComparisonResponse,
+    ProviderHistoryResponse,
 )
 
 router = APIRouter(prefix="/api/bullion", tags=["Bullion Intelligence"])
@@ -53,21 +61,35 @@ def get_bullion_cities(db: Session = Depends(get_db)) -> list[dict[str, Any]]:
 def get_bullion_city_rates(
     city: str | None = Query(None, description="Optional city code filter (e.g. chennai, bengaluru, mumbai)"),
     metal: str | None = Query(None, description="Optional metal filter (GOLD, SILVER, FX)"),
+    provider: str | None = Query(None, description="Optional provider filter (e.g. kjpl, grt)"),
     include_deprecated: bool = Query(False, description="Whether to include deprecated legacy product rates (e.g. MJDTA_GOLD_24K)"),
     db: Session = Depends(get_db),
 ) -> list[dict[str, Any]]:
-    return get_latest_city_rates(city_code=city, metal=metal, include_deprecated=include_deprecated, db=db)
+    return get_latest_city_rates(
+        city_code=city,
+        metal=metal,
+        provider_id=provider,
+        include_deprecated=include_deprecated,
+        db=db,
+    )
 
 
 @router.get("/city-rates/{city}")
 def get_single_city_rates(
     city: str,
     metal: str | None = Query(None, description="Optional metal filter (GOLD or SILVER)"),
+    provider: str | None = Query(None, description="Optional provider filter (e.g. kjpl, grt)"),
     include_deprecated: bool = Query(False, description="Whether to include deprecated legacy product rates (e.g. MJDTA_GOLD_24K)"),
     db: Session = Depends(get_db),
 ) -> list[dict[str, Any]]:
     norm_city = normalize_city_code(city)
-    rates = get_latest_city_rates(city_code=norm_city, metal=metal, include_deprecated=include_deprecated, db=db)
+    rates = get_latest_city_rates(
+        city_code=norm_city,
+        metal=metal,
+        provider_id=provider,
+        include_deprecated=include_deprecated,
+        db=db,
+    )
     if not rates:
         raise HTTPException(status_code=404, detail=f"No bullion rates found for city '{city}'")
     return rates
@@ -97,14 +119,76 @@ def get_bullion_observations_history(
     )
 
 
+@router.get("/provider-rates", response_model=list[ProviderRateItem])
+def get_bullion_provider_rates(
+    provider: str | None = Query(None, description="Provider filter (e.g. kjpl, grt)"),
+    city: str | None = Query(None, description="City code (e.g. chennai, mumbai)"),
+    metal: str | None = Query(None, description="Metal filter (GOLD, SILVER, FX)"),
+) -> list[ProviderRateItem]:
+    """
+    Normalized precious metal rates across multiple bullion providers.
+    Standardized onto a 1-gram physical basis with full 7-axis comparability keys.
+    """
+    observations = registry.get_all_normalized_rates(provider_id=provider, city=city, metal=metal)
+    return [RateComparisonEngine._serialize_rate_item(obs) for obs in observations]
+
+
+@router.get("/provider-comparison", response_model=MultiProviderComparisonResponse)
+def get_bullion_provider_comparison(
+    city: str | None = Query(None, description="City code filter (e.g. chennai, mumbai)"),
+    metal: str | None = Query(None, description="Metal filter (GOLD, SILVER)"),
+) -> MultiProviderComparisonResponse:
+    """
+    Seven-axis direct provider quote comparisons and six-axis inter-city geographic spread analytics.
+    Strictly prohibits comparing non-equivalent purity, rate types, or tax treatments.
+    """
+    return registry.get_multi_provider_comparison(city=city, metal=metal)
+
+
+@router.get("/provider-history", response_model=ProviderHistoryResponse)
+def get_bullion_provider_history(
+    provider: str | None = Query(None, description="Provider filter (e.g. kjpl)"),
+    city: str | None = Query(None, description="City code (e.g. CHENNAI)"),
+    product_id: str | None = Query(None, description="Product ID (e.g. GOLD_100G_999, MJDTA_GOLD_22K)"),
+    limit: int = Query(50, ge=1, le=1000, description="Max records to return"),
+    offset: int = Query(0, ge=0, description="Pagination offset"),
+    include_quarantined: bool = Query(False, description="Include quarantined rows for auditing"),
+    db: Session = Depends(get_db),
+) -> dict[str, Any]:
+    """
+    Paginated historical rate observations across bullion providers with 7-axis provenance.
+    """
+    return get_provider_history(
+        provider_id=provider,
+        city_code=city,
+        product_id=product_id,
+        limit=limit,
+        offset=offset,
+        include_quarantined=include_quarantined,
+        db=db,
+    )
+
+
 async def _bullion_sse_generator(request: Request) -> AsyncIterator[str]:
     """
-    Stream genuine database and in-memory city cache state changes over SSE without synthetic ticks.
-    Emits 'snapshot' only when database watermark or city cache version advances, plus periodic 'heartbeat'.
+    Stream genuine database, multi-provider health, discrepancy incidents,
+    and in-memory city cache state changes over SSE without synthetic ticks.
+    Emits:
+    - 'snapshot': full consolidated dashboard payload (backward-compatible)
+    - 'provider_rates': current normalized rates across active providers
+    - 'provider_health': provider telemetry and state transitions
+    - 'provider_discrepancy': cross-provider spread anomalies and incident resolutions
+    - 'heartbeat': periodic connection keep-alive
     """
     from app.services.kjpl.live_rate_service import live_city_cache
+    from app.services.providers.health import health_tracker
+    from app.services.providers.discrepancy import discrepancy_engine
+    from app.services.providers.registry import registry
+    from app.services.providers.comparison import RateComparisonEngine
 
     last_watermark: str | None = None
+    last_health_version: int = -1
+    last_discrepancy_version: int = -1
     last_heartbeat = datetime.now(timezone.utc)
     last_db_check = 0.0
     db_wm = "none|none"
@@ -127,7 +211,39 @@ async def _bullion_sse_generator(request: Request) -> AsyncIterator[str]:
                 with db_session.SessionLocal() as db:
                     payload = get_bullion_dashboard(db=db)
                 last_watermark = wm
+                # 1. Backward-compatible dashboard snapshot
                 yield f"event: snapshot\ndata: {json.dumps(payload)}\n\n"
+
+                # 2. Multi-provider normalized rates event
+                try:
+                    norm_obs = registry.get_all_normalized_rates()
+                    serialized_rates = [RateComparisonEngine._serialize_rate_item(o).model_dump() for o in norm_obs]
+                    yield f"event: provider_rates\ndata: {json.dumps(serialized_rates)}\n\n"
+                except Exception as p_exc:
+                    pass
+
+            # 3. Provider Health Telemetry fan-out
+            current_health_ver = health_tracker.get_version()
+            if current_health_ver != last_health_version:
+                all_health = registry.get_all_health()
+                health_payload = {pid: info.model_dump(mode="json") for pid, info in all_health.items()}
+                last_health_version = current_health_ver
+                yield f"event: provider_health\ndata: {json.dumps(health_payload)}\n\n"
+
+            # 4. Provider Discrepancy & Anomaly fan-out
+            try:
+                norm_obs = registry.get_all_normalized_rates()
+                p_health_map = {pid: info.status for pid, info in health_tracker.get_all_health().items()}
+                discrepancy_engine.evaluate_observations(norm_obs, p_health_map)
+                current_disc_ver = discrepancy_engine.get_version()
+
+                if current_disc_ver != last_discrepancy_version or last_discrepancy_version == -1:
+                    disc_summary = discrepancy_engine.get_summary().model_dump(mode="json")
+                    last_discrepancy_version = current_disc_ver
+                    yield f"event: provider_discrepancy\ndata: {json.dumps(disc_summary)}\n\n"
+            except Exception as d_exc:
+                pass
+
         except Exception as exc:
             yield f"event: status\ndata: {json.dumps({'status': 'DEGRADED', 'error': str(exc)})}\n\n"
 

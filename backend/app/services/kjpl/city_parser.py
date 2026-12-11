@@ -265,7 +265,10 @@ def parse_kjpl_live_feed(
 
     valid_items: list[ParsedCityRate] = []
     quarantined_items: list[ParsedCityRate] = []
+    unknown_records: list[dict[str, Any]] = []
     errors: list[str] = []
+    raw_records_received = 0
+    seen_type3_com_ids: set[str] = set()
 
     rpanel_comms: dict[str, dict[str, Any]] = {}
     if rpanel_json and isinstance(rpanel_json.get("commoditydetails"), list):
@@ -307,7 +310,9 @@ def parse_kjpl_live_feed(
         rec_type = fields[0].strip()
 
         if rec_type == "3":
+            raw_records_received += 1
             com_id = fields[1].strip()
+            seen_type3_com_ids.add(com_id)
             # Pipe WS: 3|com_id|buy|sell ; Tab kjpl.txt: 3\tcom_id\t-\tbuy\tsell\t...\tdate
             buy_raw = fields[2] if is_pipe else (fields[3] if len(fields) > 3 else "-")
             sell_raw = fields[3] if is_pipe else (fields[4] if len(fields) > 4 else "-")
@@ -316,6 +321,15 @@ def parse_kjpl_live_feed(
 
             meta = LIVE_TYPE3_COM_ID_MAP.get(com_id)
             if not meta:
+                comm_meta = rpanel_comms.get(com_id, {})
+                unknown_records.append({
+                    "record_type": "3",
+                    "source_id": com_id,
+                    "raw_name": comm_meta.get("com_name") if comm_meta else None,
+                    "buy_raw": buy_raw,
+                    "sell_raw": sell_raw,
+                    "reason": "unmapped_com_id",
+                })
                 continue
 
             if sell_val is None:
@@ -349,9 +363,16 @@ def parse_kjpl_live_feed(
                 valid_items.append(item)
 
         elif rec_type == "1":
+            raw_records_received += 1
             sym = fields[1].strip().upper()
             spec = type1_map.get(sym)
             if not spec:
+                unknown_records.append({
+                    "record_type": "1",
+                    "source_id": sym,
+                    "raw_line": line[:160],
+                    "reason": "unmapped_type1_symbol",
+                })
                 continue
             pid, pname, metal, unit, currency = spec
             if is_pipe:
@@ -391,9 +412,16 @@ def parse_kjpl_live_feed(
                 valid_items.append(item)
 
         elif rec_type == "2":
+            raw_records_received += 1
             sym = fields[1].strip().upper()
             spec = type2_map.get(sym)
             if not spec:
+                unknown_records.append({
+                    "record_type": "2",
+                    "source_id": sym,
+                    "raw_line": line[:160],
+                    "reason": "unmapped_type2_symbol",
+                })
                 continue
             pid, pname, metal, wval, unit = spec
             bid = _extract_number(fields[2] if is_pipe and len(fields) > 2 else (fields[3] if len(fields) > 3 else None))
@@ -452,6 +480,16 @@ def parse_kjpl_live_feed(
                 else parse_full_kjpl_datetime(rp_str)
             )
 
+    # Surface any unmapped rpanel commoditydetails entries not already logged in Type 3 lines
+    for cid, comm_meta in sorted(rpanel_comms.items()):
+        if cid not in LIVE_TYPE3_COM_ID_MAP and cid not in seen_type3_com_ids:
+            unknown_records.append({
+                "record_type": "rpanel",
+                "source_id": cid,
+                "raw_name": comm_meta.get("com_name"),
+                "reason": "unmapped_rpanel_commodity",
+            })
+
     return ParsedKJPLPayload(
         observed_at=now,
         pipeline=source_label,
@@ -462,6 +500,8 @@ def parse_kjpl_live_feed(
         rate_display_enabled=rate_display_enabled,
         city_rates=valid_items,
         quarantined_rates=quarantined_items,
+        unknown_records=unknown_records,
+        raw_records_received=raw_records_received,
         raw_products_count=len(valid_items),
         extraction_errors=errors,
     )
@@ -709,6 +749,22 @@ def parse_kjpl_all_city_rates(html_content: str, reference_time: datetime | None
             source_product_id="2",
             raw_source_name="MJDTA SILVER (Without GST)",
         ))
+    if isinstance(mjdta_silver_with_gst, (int, float)):
+        _register(_build_validated_item(
+            city_code="CHENNAI",
+            city_display_name="Chennai",
+            product_id="MJDTA_SILVER_GST",
+            product_name="MJDTA Silver Benchmark (With 3% GST)",
+            metal="SILVER",
+            purity=0.999,
+            weight=1.0,
+            unit="1g",
+            rate_type="MJDTA_BENCHMARK",
+            price=float(mjdta_silver_with_gst),
+            currency="INR",
+            source_product_id="MJDTA_SILVER_GST",
+            raw_source_name="MJDTA SILVER (With GST)",
+        ))
 
     # 4. LBMA London Fixes (strictly USD/oz)
     for lbma_item in _extract_lbma_london_fixes(soup):
@@ -728,6 +784,30 @@ def parse_kjpl_all_city_rates(html_content: str, reference_time: datetime | None
         mjdta_silver_with_gst=mjdta_silver_with_gst,
         city_rates=sorted_rates,
         quarantined_rates=quarantined_list,
+        raw_records_received=len(sorted_rates) + len(quarantined_list),
         raw_products_count=len(sorted_rates),
         extraction_errors=errors,
     )
+
+
+def detect_identical_city_rates(city_rates: list[ParsedCityRate]) -> dict[str, Any]:
+    """
+    Detect whether the five-city GOLD_100G_999 quotes carry identical prices and
+    verify whether they originated from distinct KJPL source commodity IDs (48..52).
+    """
+    five_cities = ("CHENNAI", "BENGALURU", "MUMBAI", "COIMBATORE", "HYDERABAD")
+    by_city = {
+        r.city_code: r
+        for r in city_rates
+        if r.product_id == "GOLD_100G_999" and r.city_code in five_cities
+    }
+    prices = [float(r.price) for r in by_city.values()]
+    source_ids = sorted({str(r.source_product_id) for r in by_city.values() if r.source_product_id})
+    identical = len(by_city) >= 2 and len(set(prices)) == 1
+    return {
+        "cities_present": sorted(by_city.keys()),
+        "cities_missing": [c for c in five_cities if c not in by_city],
+        "identical_prices": identical,
+        "distinct_source_ids": source_ids,
+        "provenance_verified": len(source_ids) == len(by_city) and len(by_city) > 0,
+    }

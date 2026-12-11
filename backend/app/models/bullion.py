@@ -77,6 +77,7 @@ class BullionRateObservation(Base):
     unit: Mapped[str] = mapped_column(String(20), default="1g", nullable=False)
 
     # Full audit & normalization fields
+    provider_id: Mapped[str] = mapped_column(String(50), default="kjpl", server_default="kjpl", index=True, nullable=False)
     source_name: Mapped[str] = mapped_column(String(50), default="KJPL", nullable=False)
     source_product_id: Mapped[str | None] = mapped_column(String(50), nullable=True)
     raw_source_name: Mapped[str | None] = mapped_column(String(150), nullable=True)
@@ -110,6 +111,7 @@ class BullionRateObservation(Base):
 
     __table_args__ = (
         Index("idx_bullion_obs_city_prod_time", "city_code", "product_id", "observed_at"),
+        Index("idx_bullion_obs_prov_city_prod_time", "provider_id", "city_code", "product_id", "observed_at"),
         Index("idx_bullion_obs_validation", "validation_status", "observed_at"),
         Index(
             "uq_bullion_mjdta_pub_revision",
@@ -133,6 +135,7 @@ class BullionLatestRate(Base):
     __tablename__ = "bullion_latest_rates"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    provider_id: Mapped[str] = mapped_column(String(50), default="kjpl", server_default="kjpl", index=True, nullable=False)
     city_code: Mapped[str] = mapped_column(String(50), ForeignKey("bullion_cities.city_code"), index=True, nullable=False)
     product_id: Mapped[str] = mapped_column(String(50), ForeignKey("bullion_products.product_id"), index=True, nullable=False)
 
@@ -161,7 +164,8 @@ class BullionLatestRate(Base):
     product = relationship("BullionProduct", back_populates="latest_rates")
 
     __table_args__ = (
-        UniqueConstraint("city_code", "product_id", name="uq_bullion_city_product"),
+        UniqueConstraint("provider_id", "city_code", "product_id", name="uq_bullion_provider_city_product"),
+        Index("ix_bullion_latest_rates_city_product", "city_code", "product_id"),
     )
 
 

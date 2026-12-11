@@ -48,6 +48,7 @@ DEFAULT_PRODUCTS = [
     {"product_id": "MJDTA_GOLD_24K", "product_name": "[DEPRECATED] MJDTA Gold 24K Benchmark (Excl. GST)", "metal": "GOLD", "purity": Decimal("0.9990"), "weight": Decimal("1.0000"), "unit": "1g", "rate_type": "MJDTA_BENCHMARK", "source_product_id": "MJDTA_GOLD", "is_active": False},
     {"product_id": "MJDTA_GOLD_24K_GST", "product_name": "[DEPRECATED] MJDTA Gold 24K Benchmark (With 3% GST)", "metal": "GOLD", "purity": Decimal("0.9990"), "weight": Decimal("1.0000"), "unit": "1g", "rate_type": "MJDTA_BENCHMARK", "source_product_id": "MJDTA_GOLD_GST", "is_active": False},
     {"product_id": "MJDTA_SILVER", "product_name": "MJDTA Silver Benchmark (Excl. GST)", "metal": "SILVER", "purity": Decimal("0.9990"), "weight": Decimal("1.0000"), "unit": "1g", "rate_type": "MJDTA_BENCHMARK", "source_product_id": "2", "is_active": True},
+    {"product_id": "MJDTA_SILVER_GST", "product_name": "MJDTA Silver Benchmark (With 3% GST)", "metal": "SILVER", "purity": Decimal("0.9990"), "weight": Decimal("1.0000"), "unit": "1g", "rate_type": "MJDTA_BENCHMARK", "source_product_id": "MJDTA_SILVER_GST", "is_active": True},
     {"product_id": "SILVER_1KG_999", "product_name": "Silver 1KG 999 Bar", "metal": "SILVER", "purity": Decimal("0.9990"), "weight": Decimal("1.0000"), "unit": "1kg", "rate_type": "RETAIL", "source_product_id": "12", "is_active": True},
     {"product_id": "KJPL_GOLDDEC_INR_10G", "product_name": "KJPL Gold Contract (10g)", "metal": "GOLD", "purity": Decimal("0.9950"), "weight": Decimal("10.0000"), "unit": "10g", "rate_type": "KJPL_LIVE", "source_product_id": "GOLDDEC", "is_active": True},
     {"product_id": "KJPL_SILVERDEC_INR_1KG", "product_name": "KJPL Silver Contract (1kg)", "metal": "SILVER", "purity": Decimal("0.9990"), "weight": Decimal("1.0000"), "unit": "1kg", "rate_type": "KJPL_LIVE", "source_product_id": "SILVERDEC", "is_active": True},
@@ -186,7 +187,11 @@ def persist_parsed_payload(
     inserted_count = 0
     changed_count = 0
     quarantined_count = 0
-    now_utc = datetime.now(timezone.utc)
+    now_utc = (
+        payload.observed_at.astimezone(timezone.utc)
+        if getattr(payload, "observed_at", None) is not None
+        else datetime.now(timezone.utc)
+    )
     source_pub_utc = (
         payload.source_updated_at.astimezone(timezone.utc)
         if payload.source_updated_at is not None
@@ -338,6 +343,7 @@ def persist_parsed_payload(
                 continue
 
             stmt = select(BullionLatestRate).where(
+                BullionLatestRate.provider_id == "kjpl",
                 BullionLatestRate.city_code == rate.city_code,
                 BullionLatestRate.product_id == rate.product_id,
             )
@@ -458,6 +464,7 @@ def persist_parsed_payload(
             if latest_record is None:
                 price_changed = True
                 latest_record = BullionLatestRate(
+                    provider_id="kjpl",
                     city_code=rate.city_code,
                     product_id=rate.product_id,
                     latest_price=new_price_dec,
@@ -733,12 +740,19 @@ def persist_parsed_payload(
         if should_mirror and csv_rows_to_append:
             _append_city_csv(target_csv, csv_rows_to_append)
 
+        unchanged_count = sum(
+            1 for item in item_logs
+            if str(item.get("persistence_result", "")).endswith("UNCHANGED")
+            or str(item.get("persistence_result", "")).startswith("DEDUP_")
+        )
         return {
             "status": "SUCCESS",
             "records_extracted": len(payload.city_rates),
             "records_inserted": inserted_count,
             "records_changed": changed_count,
+            "records_unchanged": unchanged_count,
             "records_quarantined": quarantined_count,
+            "unknown_records_count": len(getattr(payload, "unknown_records", []) or []),
             "item_logs": item_logs,
             "timestamp": now_utc.isoformat(),
         }
