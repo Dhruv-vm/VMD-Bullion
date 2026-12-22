@@ -53,6 +53,7 @@ class ProviderRateItem(BaseModel):
     source_published_at: Optional[str] = None
     observed_at: str
     freshness_status: str
+    age_display: Optional[str] = None
     validation_status: str
     comparability_hash: str
     is_derived: bool = False

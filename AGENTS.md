@@ -71,7 +71,7 @@ Always adhere to standardized metallurgical and financial constants:
 
 ### Frontend (Next.js 16 + Tailwind CSS)
 - App router in `frontend/app/`.
-- Single-page financial intelligence terminal layout with distinct visual tabs (Overview, Bullion Portfolio, AI Predictions, News Intelligence, Alerts).
+- One page with no tabs: the live rate board, MJDTA, London fix, GRT and clock panels beside it, and the next-rate estimate below. Light theme with gold heading strips (`components/bullion/SidePanel.tsx`).
 - Clear freshness badges (`FRESH`, `DELAYED`, `STALE`) with timestamp annotations.
 - Interactive modals for data entry (Add Holding modal) with client-side validation for positive weights and prices.
 

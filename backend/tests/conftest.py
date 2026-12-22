@@ -63,7 +63,9 @@ atexit.register(_cleanup_temp_db)
 
 @pytest.fixture(autouse=True)
 def reset_live_city_cache():
-    from app.services.kjpl.live_rate_service import live_city_cache
+    from app.services.kjpl.live_rate_service import live_city_cache, live_quote_cache
     live_city_cache.clear()
+    live_quote_cache.clear()
     yield
+    live_quote_cache.clear()
     live_city_cache.clear()

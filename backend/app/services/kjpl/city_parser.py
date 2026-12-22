@@ -249,6 +249,28 @@ def _build_validated_item(
     )
 
 
+_MONTHS = ("JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC")
+_CONTRACT_SYMBOL = re.compile(rf"^(?P<metal>GOLD|SILVER)(?P<month>{'|'.join(_MONTHS)})?$")
+
+
+def _front_contract_months(raw_text: str, current_month: int) -> dict[str, str | None]:
+    """
+    KJPL renames its contract symbols when they roll (GOLDDEC became GOLDFEB), so match any month.
+    When several months of one metal are listed, the one expiring soonest is the one KJPL displays.
+    A symbol with no month is already the displayed contract.
+    """
+    found: dict[str, list[str | None]] = {}
+    for raw_line in raw_text.splitlines():
+        fields = re.split(r"[|\t]", raw_line.strip())
+        match = _CONTRACT_SYMBOL.match(fields[1].strip().upper()) if len(fields) > 2 and fields[0].strip() == "2" else None
+        if match:
+            found.setdefault(match["metal"], []).append(match["month"])
+    return {
+        metal: min(months, key=lambda m: -1 if m is None else (_MONTHS.index(m) + 1 - current_month) % 12)
+        for metal, months in found.items()
+    }
+
+
 def parse_kjpl_live_feed(
     raw_text: str,
     rpanel_json: dict[str, Any] | None = None,
@@ -290,12 +312,9 @@ def parse_kjpl_live_feed(
         "I": ("KJPL_SPOT_USDINR", "KJPL Spot USD/INR", "FX", "USD", "INR"),
         "SPOT-INR": ("KJPL_SPOT_USDINR", "KJPL Spot USD/INR", "FX", "USD", "INR"),
     }
-    type2_map = {
-        "GOLD": ("KJPL_GOLDDEC_INR_10G", "KJPL Gold Contract (10g)", "GOLD", 10.0, "10g"),
-        "GOLDDEC": ("KJPL_GOLDDEC_INR_10G", "KJPL Gold Contract (10g)", "GOLD", 10.0, "10g"),
-        "SILVER": ("KJPL_SILVERDEC_INR_1KG", "KJPL Silver Contract (1kg)", "SILVER", 1.0, "1kg"),
-        "SILVERDEC": ("KJPL_SILVERDEC_INR_1KG", "KJPL Silver Contract (1kg)", "SILVER", 1.0, "1kg"),
-    }
+    gold_contract = ("KJPL_GOLDDEC_INR_10G", "KJPL Gold Contract (10g)", "GOLD", 10.0, "10g")
+    silver_contract = ("KJPL_SILVERDEC_INR_1KG", "KJPL Silver Contract (1kg)", "SILVER", 1.0, "1kg")
+    front_months = _front_contract_months(raw_text, now.month)
 
     for raw_line in raw_text.splitlines():
         line = raw_line.strip()
@@ -414,7 +433,10 @@ def parse_kjpl_live_feed(
         elif rec_type == "2":
             raw_records_received += 1
             sym = fields[1].strip().upper()
-            spec = type2_map.get(sym)
+            contract = _CONTRACT_SYMBOL.match(sym)
+            spec = None
+            if contract and front_months.get(contract["metal"]) == contract["month"]:
+                spec = gold_contract if contract["metal"] == "GOLD" else silver_contract
             if not spec:
                 unknown_records.append({
                     "record_type": "2",

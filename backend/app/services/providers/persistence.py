@@ -172,7 +172,7 @@ def persist_normalized_observations(
                         last_collected_at=obs_time_utc,
                         last_verified_at=obs_time_utc,
                         freshness_status="FRESH",
-                        source_url=getattr(obs, "source_url", None) or f"https://{prov_id}.internal/",
+                        source_url=obs.raw_source_reference or f"https://{prov_id}.internal/",
                     )
                     db.add(latest_record)
                     inserted_latest += 1
@@ -256,7 +256,7 @@ def persist_normalized_observations(
                     original_price=new_price_dec,
                     original_unit=orig_unit,
                     normalized_price_per_gram=norm_per_gram_dec,
-                    source_url=getattr(obs, "source_url", None) or f"https://{prov_id}.internal/",
+                    source_url=obs.raw_source_reference or f"https://{prov_id}.internal/",
                     source_published_at=source_pub_utc,
                     is_timestamp_inferred=obs.is_timestamp_inferred,
                     observed_at=obs_time_utc,

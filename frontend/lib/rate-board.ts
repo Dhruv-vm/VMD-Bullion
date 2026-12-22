@@ -1,0 +1,206 @@
+/** Rows and wording for the live rate board. */
+
+export interface BoardRate {
+  product_id: string;
+  city_code: string;
+  latest_price: number;
+  buy_price?: number | null;
+  currency: string;
+  source_published_at?: string | null;
+  last_collected_at?: string | null;
+  day_high?: number;
+  day_low?: number;
+  day_checks?: number;
+}
+
+export interface BoardRow {
+  key: string;
+  title: string;
+  unit: string;
+  decimals: number;
+  rate?: BoardRate;
+}
+
+export interface BoardGroup {
+  key: string;
+  title: string;
+  rows: BoardRow[];
+}
+
+const CITIES: Array<[string, string]> = [
+  ["CHENNAI", "Chennai"],
+  ["BENGALURU", "Bengaluru"],
+  ["MUMBAI", "Mumbai"],
+  ["COIMBATORE", "Coimbatore"],
+  ["HYDERABAD", "Hyderabad"],
+];
+
+/** A price from the live feed. Only the fields that change are sent. */
+export type LiveUpdate = Pick<BoardRate, "city_code" | "product_id" | "latest_price"> & Partial<BoardRate>;
+
+export type Move = "up" | "down";
+/** Which buying and selling prices changed in the last update, by rateKey. */
+export type Moves = Record<string, { buy?: Move; sell?: Move }>;
+
+export function rateKey(rate: Pick<BoardRate, "city_code" | "product_id">): string {
+  return `${rate.city_code}/${rate.product_id}`;
+}
+
+function isOlder(a: LiveUpdate, b: LiveUpdate): boolean {
+  const [timeA, timeB] = [parseTime(a.last_collected_at), parseTime(b.last_collected_at)];
+  return timeA !== null && timeB !== null && timeA < timeB;
+}
+
+/** Put live prices into the full list. Prices older than the ones shown are ignored. */
+export function applyLiveUpdates<T extends BoardRate>(rates: T[], updates: LiveUpdate[]): T[] {
+  const byKey = new Map(updates.map((u) => [rateKey(u), u]));
+  return rates.map((rate) => {
+    const update = byKey.get(rateKey(rate));
+    if (!update || isOlder(update, rate)) return rate;
+    const merged = { ...rate, ...update };
+    if (update.day_high === undefined && rate.day_high !== undefined && rate.day_low !== undefined) {
+      merged.day_high = Math.max(rate.day_high, update.latest_price);
+      merged.day_low = Math.min(rate.day_low, update.latest_price);
+    }
+    return merged;
+  });
+}
+
+/** Take a full list from the server, but keep any price already shown that is newer. */
+export function applySnapshot<T extends BoardRate>(current: T[], snapshot: T[]): T[] {
+  const byKey = new Map(current.map((r) => [rateKey(r), r]));
+  return snapshot.map((rate) => {
+    const shown = byKey.get(rateKey(rate));
+    return shown && isOlder(rate, shown) ? shown : rate;
+  });
+}
+
+function compare(before: number | null | undefined, after: number | null | undefined): Move | undefined {
+  if (!before || !after || before === after) return undefined;
+  return after > before ? "up" : "down";
+}
+
+export function findMoves(before: BoardRate[], after: BoardRate[]): Moves {
+  const old = new Map(before.map((r) => [rateKey(r), r]));
+  const moves: Moves = {};
+  for (const rate of after) {
+    const previous = old.get(rateKey(rate));
+    const buy = compare(previous?.buy_price, rate.buy_price);
+    const sell = compare(previous?.latest_price, rate.latest_price);
+    if (buy || sell) moves[rateKey(rate)] = { buy, sell };
+  }
+  return moves;
+}
+
+export function findRate(rates: BoardRate[], productId: string, cityCode?: string): BoardRate | undefined {
+  return rates.find((r) => r.product_id === productId && (!cityCode || r.city_code === cityCode));
+}
+
+export function buildBoardGroups(rates: BoardRate[]): BoardGroup[] {
+  const row = (key: string, title: string, unit: string, decimals: number): BoardRow => ({
+    key, title, unit, decimals, rate: findRate(rates, key),
+  });
+  return [
+    {
+      key: "world",
+      title: "World market",
+      rows: [
+        row("KJPL_SPOT_GOLD_USD", "Gold", "$ per ounce", 2),
+        row("KJPL_SPOT_SILVER_USD", "Silver", "$ per ounce", 2),
+        row("KJPL_SPOT_USDINR", "Dollar", "₹ per $1", 2),
+      ],
+    },
+    {
+      key: "contracts",
+      title: "Indian contracts",
+      rows: [
+        row("KJPL_GOLDDEC_INR_10G", "Gold", "₹ per 10 g", 0),
+        row("KJPL_SILVERDEC_INR_1KG", "Silver", "₹ per kg", 0),
+      ],
+    },
+    {
+      key: "bars",
+      title: "Gold bars",
+      rows: [
+        row("GOLD_1KG_9999", "1 kg bar, 99.99", "₹ per gram", 2),
+        ...CITIES.map(([code, name]) => ({
+          key: `GOLD_100G_999_${code}`,
+          title: `100 g bar, 999, ${name}`,
+          unit: "₹ per gram",
+          decimals: 2,
+          rate: findRate(rates, "GOLD_100G_999", code),
+        })),
+      ],
+    },
+  ];
+}
+
+export function formatPrice(value: number, decimals: number): string {
+  return new Intl.NumberFormat("en-IN", { minimumFractionDigits: decimals, maximumFractionDigits: decimals }).format(value);
+}
+
+export function parseTime(iso: string | null | undefined): number | null {
+  if (!iso) return null;
+  const time = Date.parse(/(Z|[+-]\d{2}:?\d{2})$/.test(iso) ? iso : `${iso}Z`);
+  return Number.isNaN(time) ? null : time;
+}
+
+/** Not collected in the day before the newest rate on the board, so it should not be read as today's. */
+export function isOutOfDate(rate: BoardRate, newest: number | null): boolean {
+  const collected = parseTime(rate.last_collected_at);
+  return collected !== null && newest !== null && newest - collected > 24 * 60 * 60 * 1000;
+}
+
+export function newestCheck(rates: BoardRate[]): number | null {
+  const times = rates.map((r) => parseTime(r.last_collected_at)).filter((t): t is number => t !== null);
+  return times.length > 0 ? Math.max(...times) : null;
+}
+
+/** Collected in the last 30 seconds: KJPL's file is read every 5. */
+export function isLive(newest: number | null, now: number): boolean {
+  return newest !== null && now - newest < 30_000;
+}
+
+/** One check has no high or low, only a price. KJPL's own high and low come without a count. */
+export function dayRange(rate: BoardRate | undefined, decimals: number): { high: string; low: string } | null {
+  if (!rate || rate.day_high === undefined || rate.day_low === undefined || (rate.day_checks ?? 2) < 2) return null;
+  return { high: formatPrice(rate.day_high, decimals), low: formatPrice(rate.day_low, decimals) };
+}
+
+export function clockTime(time: number, timeZone: string): string {
+  return new Date(time).toLocaleTimeString("en-IN", { timeZone, hour: "numeric", minute: "2-digit" });
+}
+
+export function exactTime(time: number): string {
+  return new Date(time).toLocaleTimeString("en-IN", { timeZone: "Asia/Kolkata" });
+}
+
+export function dayAndTime(time: number | null, now: number): string {
+  if (time === null) return "Unknown";
+  const day = (t: number) => new Date(t).toLocaleDateString("en-IN", { timeZone: "Asia/Kolkata", day: "numeric", month: "short" });
+  const clock = clockTime(time, "Asia/Kolkata");
+  return day(time) === day(now) ? `${clock} today` : `${clock}, ${day(time)}`;
+}
+
+export interface GrtRate {
+  canonical_product_id: string;
+  price_per_gram: number;
+  observed_at: string;
+}
+
+const GRT_PRODUCTS: Array<[string, string]> = [
+  ["GRT_GOLD_24K", "Gold 24K"],
+  ["GRT_GOLD_22K", "Gold 22K"],
+  ["GRT_GOLD_18K", "Gold 18K"],
+  ["GRT_GOLD_14K", "Gold 14K"],
+  ["GRT_GOLD_9K", "Gold 9K"],
+  ["GRT_SILVER", "Silver"],
+  ["GRT_PLATINUM", "Platinum"],
+];
+
+export function grtRows(rates: GrtRate[]): Array<{ label: string; price: number }> {
+  return GRT_PRODUCTS.flatMap(([id, label]) => {
+    const rate = rates.find((r) => r.canonical_product_id === id);
+    return rate ? [{ label, price: rate.price_per_gram }] : [];
+  });
+}

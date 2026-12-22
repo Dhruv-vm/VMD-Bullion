@@ -116,6 +116,57 @@ def calculate_price_per_gram(
     return (price / grams).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
 
 
+_KjplAxes = Tuple[MetalType, PurityClass, Decimal, UnitBasis, RateTypeClass, GstStatus, str]
+
+_MJDTA_SILVER: _KjplAxes = (
+    MetalType.SILVER, PurityClass.SILVER_9990, Decimal("0.9990"), UnitBasis.G1,
+    RateTypeClass.ASSOCIATION_BENCHMARK, GstStatus.EXCLUSIVE, "CHENNAI",
+)
+_WHOLESALE_BAR_1KG: _KjplAxes = (
+    MetalType.GOLD, PurityClass.P24K_9999, Decimal("0.9999"), UnitBasis.G1,
+    RateTypeClass.WHOLESALE_BAR, GstStatus.EXCLUSIVE, "ALL_INDIA",
+)
+_SPOT_GOLD_USD: _KjplAxes = (
+    MetalType.GOLD, PurityClass.P24K_9990, Decimal("0.9990"), UnitBasis.OZ_TROY,
+    RateTypeClass.EXCHANGE_SPOT, GstStatus.NOT_APPLICABLE, "GLOBAL",
+)
+_SPOT_SILVER_USD: _KjplAxes = (
+    MetalType.SILVER, PurityClass.SILVER_9990, Decimal("0.9990"), UnitBasis.OZ_TROY,
+    RateTypeClass.EXCHANGE_SPOT, GstStatus.NOT_APPLICABLE, "GLOBAL",
+)
+_SPOT_USDINR: _KjplAxes = (
+    MetalType.FX, PurityClass.UNKNOWN, Decimal("1.0000"), UnitBasis.USD,
+    RateTypeClass.EXCHANGE_SPOT, GstStatus.NOT_APPLICABLE, "GLOBAL",
+)
+_GOLD_CONTRACT: _KjplAxes = (
+    MetalType.GOLD, PurityClass.P24K_9950, Decimal("0.9950"), UnitBasis.G1,
+    RateTypeClass.EXCHANGE_FUTURE, GstStatus.UNKNOWN, "ALL_INDIA",
+)
+_SILVER_CONTRACT: _KjplAxes = (
+    MetalType.SILVER, PurityClass.SILVER_9990, Decimal("0.9990"), UnitBasis.G1,
+    RateTypeClass.EXCHANGE_FUTURE, GstStatus.UNKNOWN, "ALL_INDIA",
+)
+
+# Canonical product ids (kjpl.persistence.DEFAULT_PRODUCTS) and KJPL's own source ids for the same products.
+_KJPL_FIXED_AXES: dict[str, _KjplAxes] = {
+    "MJDTA_SILVER": _MJDTA_SILVER,
+    "2": _MJDTA_SILVER,
+    "MJDTA_SILVER_GST": (*_MJDTA_SILVER[:5], GstStatus.INCLUSIVE, "CHENNAI"),
+    "GOLD_1KG_9999": _WHOLESALE_BAR_1KG,
+    "47": _WHOLESALE_BAR_1KG,
+    "KJPL_SPOT_GOLD_USD": _SPOT_GOLD_USD,
+    "SPOT-GOLD": _SPOT_GOLD_USD,
+    "KJPL_SPOT_SILVER_USD": _SPOT_SILVER_USD,
+    "SPOT-SILVER": _SPOT_SILVER_USD,
+    "KJPL_SPOT_USDINR": _SPOT_USDINR,
+    "SPOT-INR": _SPOT_USDINR,
+    "KJPL_GOLDDEC_INR_10G": _GOLD_CONTRACT,
+    "GOLDDEC": _GOLD_CONTRACT,
+    "KJPL_SILVERDEC_INR_1KG": _SILVER_CONTRACT,
+    "SILVERDEC": _SILVER_CONTRACT,
+}
+
+
 def map_kjpl_product_to_axes(
     product_id: str,
     rate_type: str,
@@ -126,6 +177,9 @@ def map_kjpl_product_to_axes(
     """
     prod_id = product_id.upper()
     city = city_code.upper()
+
+    if prod_id in _KJPL_FIXED_AXES:
+        return _KJPL_FIXED_AXES[prod_id]
 
     if prod_id in ("MJDTA_GOLD_22K", "1"):
         return (
@@ -157,7 +211,7 @@ def map_kjpl_product_to_axes(
             GstStatus.EXCLUSIVE,
             city,
         )
-    elif prod_id in ("GOLD_BAR_1KG_9990", "47"):
+    elif prod_id == "GOLD_BAR_1KG_9990":
         return (
             MetalType.GOLD,
             PurityClass.P24K_9990,
@@ -198,9 +252,27 @@ def map_kjpl_product_to_axes(
             "LONDON",
         )
 
-    # Fallback for unrecognized product: do NOT silently assign 999 or GOLD
+    elif prod_id in ("SILVER_1KG_999", "12"):
+        return (
+            MetalType.SILVER,
+            PurityClass.SILVER_9990,
+            Decimal("0.9990"),
+            UnitBasis.G1,
+            RateTypeClass.RETAIL_CASH,
+            GstStatus.UNKNOWN,
+            city,
+        )
+
+    # Fallback for unrecognized product: never assume a purity, and never label a non-gold product as gold
+    fallback_metal = MetalType.GOLD
+    if "SILVER" in prod_id:
+        fallback_metal = MetalType.SILVER
+    elif "PLATINUM" in prod_id:
+        fallback_metal = MetalType.PLATINUM
+    elif "USDINR" in prod_id:
+        fallback_metal = MetalType.FX
     return (
-        MetalType.GOLD,
+        fallback_metal,
         PurityClass.UNKNOWN,
         Decimal("0.0000"),
         UnitBasis.G1,
@@ -208,6 +280,25 @@ def map_kjpl_product_to_axes(
         GstStatus.UNKNOWN,
         city,
     )
+
+
+# Our id for each rate on GRT's board, with GRT's own metal and purity labels
+GRT_PRODUCT_SOURCE_LABELS: dict[str, Tuple[str, Optional[str]]] = {
+    "GRT_GOLD_24K": ("GOLD", "24 KT"),
+    "GRT_GOLD_22K": ("GOLD", "22 KT"),
+    "GRT_GOLD_18K": ("GOLD", "18 KT"),
+    "GRT_GOLD_14K": ("GOLD", "14 KT"),
+    "GRT_GOLD_9K": ("GOLD", "9 KT"),
+    "GRT_PLATINUM": ("PLATINUM", None),
+    "GRT_SILVER": ("SILVER", None),
+}
+
+
+def map_stored_product_to_axes(product_id: str, rate_type: str, city_code: str) -> _KjplAxes:
+    """Axes for any product in the database, whichever provider it came from."""
+    if product_id in GRT_PRODUCT_SOURCE_LABELS:
+        return map_grt_product_to_axes(*GRT_PRODUCT_SOURCE_LABELS[product_id])[:7]
+    return map_kjpl_product_to_axes(product_id, rate_type, city_code)
 
 
 def map_grt_product_to_axes(

@@ -234,7 +234,7 @@ def test_unknown_records_logged_and_five_city_provenance(tmp_path: Path) -> None
     raw_txt = "\n".join([
         "1\tSPOT-GOLD\t-\t3650.00\t3659.07\t3670\t3640\t3650",
         "1\tSPOT-PLATINUM\t-\t1000.00\t1010.00\t1020\t990\t1000",
-        "2\tGOLDFEB\tGOLD\t131000\t131200\t131500\t130800\t131000",
+        "2\tGOLDPETAL\tGOLD\t131000\t131200\t131500\t130800\t131000",
         "3\t48\t-\t13100\t13155\t0\t0\t0",
         "3\t49\t-\t13100\t13155\t0\t0\t0",
         "3\t50\t-\t13100\t13155\t0\t0\t0",
