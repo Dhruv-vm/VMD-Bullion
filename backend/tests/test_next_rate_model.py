@@ -116,3 +116,28 @@ def test_news_seen_after_the_cutoff_is_ignored_and_a_day_without_news_is_not_neu
     assert model.news_balance([early, late], noon) == -1.0
     assert model.news_balance([late], noon) is None
     assert model.news_balance([model.Story(noon, "UNKNOWN")], noon) == 0.0
+
+
+def test_day_by_day_shows_the_estimate_made_before_each_rate(patched):
+    rates, prices = _market(80)
+    last = rates[-1][0]
+    patched(rates, prices, [model.Story(last, "BEARISH"), model.Story(last, "BULLISH"), model.Story(last, "BEARISH")])
+    days = model.estimate_next_rate(None, now=last + NOW_AFTER_LAST)["days"]
+    assert len(days) == model.DAYS_SHOWN
+    assert days[0]["date"] == last.astimezone(model.IST).date().isoformat()
+    assert days[0]["rate"] == rates[-1][1]
+    assert days[0]["change"] == pytest.approx(rates[-1][1] - rates[-2][1])
+    assert (days[0]["news_up"], days[0]["news_down"]) == (1, 2)
+    assert (days[1]["news_up"], days[1]["news_down"]) == (None, None)
+
+    # The newest estimate is the one that was shown before that rate came out
+    patched(rates[:-1], [p for p in prices if p[0] <= last - model.CUTOFF_BEFORE_NEXT_RATE])
+    before = model.estimate_next_rate(None, now=last - model.CUTOFF_BEFORE_NEXT_RATE)
+    assert days[0]["estimate"] == before["estimate"]
+
+
+def test_world_change_needs_a_price_from_about_when_the_rate_came_out():
+    rates = [(START, 100.0)]
+    now = START + timedelta(hours=6)
+    assert model._world_change_pct(rates, [(START - timedelta(hours=1), 200.0), (now, 202.0)]) == 1.0
+    assert model._world_change_pct(rates, [(START - timedelta(hours=9), 200.0), (now, 202.0)]) is None

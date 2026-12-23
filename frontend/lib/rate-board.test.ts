@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { applyLiveUpdates, applySnapshot, buildBoardGroups, dayAndTime, dayRange, findMoves, grtRows, headline, isLive, isOutOfDate, newestCheck, newsSides, type BoardRate } from "./rate-board.ts";
+import { applyLiveUpdates, applySnapshot, buildBoardGroups, changeSinceDayBefore, dayAndTime, dayName, dayRange, findMoves, grtRows, headline, isLive, isOutOfDate, newestCheck, newsLean, newsSides, weightRows, type BoardRate } from "./rate-board.ts";
 
 const rate = (over: Partial<BoardRate>): BoardRate => ({
   product_id: "KJPL_SPOT_GOLD_USD", city_code: "ALL_INDIA", latest_price: 3595.39, currency: "USD",
@@ -92,4 +92,35 @@ test("news is split by direction, newest first, and unsafe links are dropped", (
 test("the paper's name is not shown twice", () => {
   assert.equal(headline({ title: "Fed cuts rates - Mint", source: "Mint" }), "Fed cuts rates");
   assert.equal(headline({ title: "Fed cuts rates - again", source: "Mint" }), "Fed cuts rates - again");
+});
+
+test("days are named by the date in India", () => {
+  const now = Date.parse("2026-12-22T19:00:00Z"); // 12:30 am on the 23rd in India
+  assert.equal(dayName("2026-12-23", now), "Today");
+  assert.equal(dayName("2026-12-22", now), "Yesterday");
+  assert.match(dayName("2026-12-19", now), /Sat.*19 Dec/);
+});
+
+test("the change is from the last rate of an earlier day, not from another rate the same day", () => {
+  const today = rate({ product_id: "MJDTA_GOLD_22K", latest_price: 11560, source_published_at: "2026-12-23T04:39:18Z" });
+  const days = [{ date: "2026-12-23", rate: 11550 }, { date: "2026-12-22", rate: 11540 }];
+  assert.deepEqual(changeSinceDayBefore(today, days), { amount: 20, date: "2026-12-22" });
+  assert.equal(changeSinceDayBefore(today, days.slice(0, 1)), null);
+  assert.equal(changeSinceDayBefore(undefined, days), null);
+});
+
+test("weights are worked out from the rate for 1 gram", () => {
+  const [one, pavan] = weightRows(rate({ latest_price: 11560 }), rate({ latest_price: 11906.8 }), 20, [["1 gram", 1], ["8 grams", 8]]);
+  assert.deepEqual(one, { label: "1 gram", price: 11560, withGst: 11906.8, change: 20 });
+  assert.equal(pavan.price, 92480);
+  assert.equal(Math.round(pavan.withGst ?? 0), 95254);
+  assert.equal(pavan.change, 160);
+  assert.equal(weightRows(rate({}), undefined, null, [["1 gram", 1]])[0].withGst, null);
+});
+
+test("the news summary says which way most stories point", () => {
+  const story = (directional_implication: string) => ({ title: "t", url: "https://example.com", source: "s", published_at: "2026-12-23T01:00:00Z", directional_implication });
+  assert.equal(newsLean(newsSides([story("BULLISH"), story("BEARISH"), story("BEARISH")])), "More news points down: 2 of the 3 clear stories.");
+  assert.equal(newsLean(newsSides([story("BULLISH")])), "More news points up: 1 of the 1 clear story.");
+  assert.equal(newsLean(newsSides([story("BULLISH"), story("BEARISH")])), "Evenly split: 1 up and 1 down.");
 });

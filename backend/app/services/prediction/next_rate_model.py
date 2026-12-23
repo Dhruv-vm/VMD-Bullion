@@ -12,6 +12,9 @@ News is tested beside it as a second input: of the stories seen in the day befor
 against down. The estimate uses news only once that clearly beats the same model without it (see `_news_test`). On
 2026-12-23 it made no difference: 91.6 rupees average miss with news against 91.5 without, over 21 rates.
 
+A price trend (the rate's own change over 1 to 7 rates, or the world price's over 1 to 7 days) was tried as a second input
+on 2026-12-23 and left out: all nine versions missed by 3 to 7 rupees more.
+
 This is separate from EXPERIMENT_PROTOCOL_V1 and never writes to its forecast ledger.
 """
 from __future__ import annotations
@@ -58,6 +61,11 @@ NEWS_WINDOW = timedelta(hours=24)
 ARCHIVE_NEWS_DELAY = timedelta(hours=2)
 FIRST_NEWS_TEST_ROW = 15
 MIN_NEWS_TESTS = 30
+
+IST = timezone(timedelta(hours=5, minutes=30))
+DAYS_SHOWN = 7
+# To say how far the world price has moved since a rate came out, a price from about that time is needed
+MAX_AGE_AT_PUBLICATION = timedelta(hours=3)
 
 Series = list[tuple[datetime, float]]
 
@@ -288,6 +296,37 @@ def _news_test(rows: list[TrainingRow], stories: list[Story]) -> tuple[dict[str,
     }, covered
 
 
+def _day_by_day(rates: Series, tests: list[tuple[TrainingRow, float]], stories: list[Story]) -> list[dict[str, Any]]:
+    """The last rate of each recent day, what was estimated before it came out, and that day's news. Newest first."""
+    by_day = {t.astimezone(IST).date(): rate for t, rate in rates}
+    estimates = {
+        (r.cutoff + CUTOFF_BEFORE_NEXT_RATE).astimezone(IST).date(): round(r.rate * math.exp(p)) for r, p in tests
+    }
+    days = sorted(by_day)
+    result = []
+    for i in range(len(days) - 1, max(len(days) - 1 - DAYS_SHOWN, 0), -1):
+        day = days[i]
+        news = [s.impact for s in stories if s.seen_at.astimezone(IST).date() == day]
+        result.append({
+            "date": day.isoformat(),
+            "rate": by_day[day],
+            "change": by_day[day] - by_day[days[i - 1]],
+            "estimate": estimates.get(day),
+            "news_up": news.count("BULLISH") if news else None,
+            "news_down": news.count("BEARISH") if news else None,
+        })
+    return result
+
+
+def _world_change_pct(rates: Series, prices: Series) -> float | None:
+    """How far the world price in rupees has moved since the latest rate came out."""
+    times = [t for t, _ in prices]
+    i = bisect.bisect_right(times, rates[-1][0]) - 1
+    if i < 0 or rates[-1][0] - times[i] > MAX_AGE_AT_PUBLICATION:
+        return None
+    return round((prices[-1][1] / prices[i][1] - 1) * 100, 2)
+
+
 def _score(tests: list[tuple[TrainingRow, float]]) -> dict[str, Any] | None:
     if not tests:
         return None
@@ -324,6 +363,8 @@ def estimate_next_rate(db: Session, now: datetime | None = None) -> dict[str, An
         "recent_tests": None,
         "news_test": None,
         "uses_news": False,
+        "world_change_pct": None,
+        "days": [],
     }
     if len(rows) < MIN_ROWS:
         return result
@@ -334,6 +375,7 @@ def estimate_next_rate(db: Session, now: datetime | None = None) -> dict[str, An
     result["recent_tests"] = _score(tests[-RECENT_TESTS:])
     stories = load_stories(db)
     result["news_test"], covered = _news_test(rows, stories)
+    result["days"] = _day_by_day(rates, tests, stories)
     if drift is None:
         result["status"] = "WORLD_PRICE_TOO_OLD"
         return result
@@ -349,6 +391,7 @@ def estimate_next_rate(db: Session, now: datetime | None = None) -> dict[str, An
     margin = float(np.quantile([_miss(r, p) for r, p in tests], 0.8))
     result.update(
         status="EXPERIMENTAL",
+        world_change_pct=_world_change_pct(rates, prices),
         estimate=round(estimate),
         likely_low=round(estimate - margin),
         likely_high=round(estimate + margin),

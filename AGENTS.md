@@ -71,7 +71,7 @@ Always adhere to standardized metallurgical and financial constants:
 
 ### Frontend (Next.js 16 + Tailwind CSS)
 - App router in `frontend/app/`.
-- One page with no tabs: the live rate board, MJDTA, London fix, GRT and clock panels beside it, and the next-rate estimate and gold news below. Light theme with gold heading strips (`components/bullion/SidePanel.tsx`).
+- One page with no tabs: today's 22K rate by weight first (`TodayRates.tsx`, written for people who don't know the trade), then the live rate board with London fix, GRT and clock panels beside it, and the next-rate estimate and gold news below. Light theme with gold heading strips (`components/bullion/SidePanel.tsx`).
 - Clear freshness badges (`FRESH`, `DELAYED`, `STALE`) with timestamp annotations.
 - Interactive modals for data entry (Add Holding modal) with client-side validation for positive weights and prices.
 

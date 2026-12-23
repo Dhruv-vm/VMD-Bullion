@@ -2,7 +2,8 @@
 
 import React, { useEffect, useState } from "react";
 import { apiUrl } from "../../lib/api";
-import { dayAndTime, formatPrice, parseTime } from "../../lib/rate-board";
+import { dayAndTime, dayName, formatPrice, parseTime } from "../../lib/rate-board";
+import { Change } from "./Change";
 import { band } from "./SidePanel";
 
 interface TestRecord {
@@ -31,16 +32,31 @@ interface NextRate {
     average_error_without_news: number;
   } | null;
   uses_news: boolean;
+  /** How far the world price in rupees has moved since the current rate came out. */
+  world_change_pct: number | null;
+  days: Array<{
+    date: string;
+    rate: number;
+    change: number;
+    estimate: number | null;
+    news_up: number | null;
+    news_down: number | null;
+  }>;
 }
 
-const REFRESH_MS = 15 * 60_000;
+const REFRESH_MS = 5 * 60_000;
 
 const formatRupees = (value: number) => `₹${formatPrice(value, 0)}`;
 
 function changeText(estimate: number, current: number): string {
   const change = Math.round(estimate - current);
-  if (Math.abs(change) < 10) return "about the same as the current rate";
+  if (Math.abs(change) < 10) return "About the same as the current rate";
   return `${formatRupees(Math.abs(change))} ${change > 0 ? "above" : "below"} the current rate`;
+}
+
+function worldText(pct: number): string {
+  if (Math.abs(pct) < 0.05) return "World gold, in rupees, has hardly moved since the current rate was set.";
+  return `World gold, in rupees, has ${pct > 0 ? "risen" : "fallen"} ${Math.abs(pct).toFixed(1)}% since the current rate was set.`;
 }
 
 export function NextRatePanel() {
@@ -56,7 +72,8 @@ export function NextRatePanel() {
         if (!res.ok) throw new Error(`The server answered with error ${res.status}.`);
         const json = (await res.json()) as NextRate;
         setLoadedAt(Date.now());
-        setData(json);
+        // A backend started before the website was updated sends no days
+        setData({ ...json, days: json.days ?? [], world_change_pct: json.world_change_pct ?? null });
         setError(null);
       } catch (err: unknown) {
         if (!controller.signal.aborted) setError(err instanceof Error ? err.message : String(err));
@@ -70,88 +87,97 @@ export function NextRatePanel() {
     };
   }, []);
 
+  const accuracy = data?.all_tests;
   return (
     <section className="mt-6 border border-[#CFC8B8] bg-[#F7F5F0]">
       <h2 className={`px-4 py-2 text-base font-bold sm:px-5 ${band}`}>Next 22K gold rate, estimated</h2>
-      <div className="grid gap-x-12 gap-y-6 p-4 sm:p-5 lg:grid-cols-2">
+      <div className="grid gap-x-12 gap-y-6 p-4 sm:p-5 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
         <div>
-          <p className="max-w-[70ch] text-sm text-[#5A5548]">
-            An experiment, not advice. It estimates the next Chennai (MJDTA) rate from how far the world gold price has
-            moved since the last one{data?.uses_news ? ", and from the news of the past day" : ""}.
-          </p>
-
-          {error ? <p role="alert" className="mt-4 text-sm text-[#B42318]">The estimate could not be loaded. {error}</p> : null}
-          {!data && !error ? <p className="mt-4 text-sm text-[#5A5548]">Working out the estimate…</p> : null}
+          {error ? <p role="alert" className="mb-4 text-sm text-[#B42318]">The estimate could not be loaded. {error}</p> : null}
+          {!data && !error ? <p className="text-sm text-[#5A5548]">Working out the estimate…</p> : null}
 
           {data?.status === "COLLECTING" ? (
-            <p className="mt-4 text-sm">
+            <p className="text-sm">
               {data.training_rows} of the {data.required_rows} past rates it needs are ready.
             </p>
           ) : null}
           {data?.status === "WORLD_PRICE_TOO_OLD" ? (
-            <p className="mt-4 text-sm text-[#9A3412]">
+            <p className="text-sm text-[#9A3412]">
               No estimate right now: the last world gold price is from {dayAndTime(parseTime(data.world_price_at), loadedAt)}. Collect KJPL&rsquo;s
               rates again to get one.
             </p>
           ) : null}
 
           {data?.estimate && data.current_rate && data.likely_low && data.likely_high ? (
-            <div className="mt-5">
-              <div className="text-4xl font-bold tabular-nums text-[#1B1812]">{formatRupees(data.estimate)}</div>
-              <p className="mt-2 text-sm">
-                Per gram before GST, {changeText(data.estimate, data.current_rate)} of {formatRupees(data.current_rate)}
+            <>
+              <div className="text-5xl font-bold tabular-nums text-[#1B1812]">{formatRupees(data.estimate)}</div>
+              <p className="mt-2 text-lg">
+                {changeText(data.estimate, data.current_rate)} of {formatRupees(data.current_rate)}
               </p>
-              <p className="mt-1 text-sm text-[#5A5548]">
-                Likely between {formatRupees(data.likely_low)} and {formatRupees(data.likely_high)}, going by 8 in 10 past
-                tests. World price from {dayAndTime(parseTime(data.world_price_at), loadedAt)}.
+              <p className="mt-1">
+                Likely between {formatRupees(data.likely_low)} and {formatRupees(data.likely_high)}
               </p>
-            </div>
+              <p className="mt-4 max-w-[60ch] text-sm text-[#5A5548]">
+                {data.world_change_pct !== null ? `${worldText(data.world_change_pct)} ` : ""}
+                The estimate follows the world gold price, so it moves through the day. Last worked out with the price
+                from {dayAndTime(parseTime(data.world_price_at), loadedAt)}.
+              </p>
+            </>
           ) : null}
+          <p className="mt-4 max-w-[60ch] text-sm text-[#5A5548]">Per gram, before GST. An experiment, not advice.</p>
         </div>
 
-        {data?.all_tests && data.recent_tests ? (
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-sm">
-              <caption className="mb-2 text-left text-sm text-[#5A5548]">
-                How it did on past rates, each predicted using only earlier data
-              </caption>
-              <thead className="text-[#5A5548]">
-                <tr className="border-b border-[#CFC8B8]">
-                  <th scope="col" className="py-2 pr-4 font-medium">Tested on</th>
-                  <th scope="col" className="py-2 pr-4 font-medium">Average miss</th>
-                  <th scope="col" className="py-2 pr-4 font-medium">Miss if you guess &ldquo;no change&rdquo;</th>
-                  <th scope="col" className="py-2 font-medium">Up or down right</th>
+        {data && data.days.length > 0 ? (
+          <table className="w-full self-start text-left text-sm tabular-nums sm:text-base">
+            <caption className="mb-2 text-left">
+              <span className="block font-bold">Day by day</span>
+              <span className="block text-sm text-[#5A5548]">
+                &ldquo;Estimated before&rdquo; is what this method gives using only what was known 30 minutes before that rate.
+              </span>
+            </caption>
+            <thead className="text-sm text-[#5A5548]">
+              <tr className="border-b border-[#CFC8B8]">
+                <th scope="col" className="py-2 pr-1.5 sm:pr-3 font-medium">Day</th>
+                <th scope="col" className="py-2 pr-1.5 sm:pr-3 text-right font-medium">22K rate</th>
+                <th scope="col" className="py-2 pr-1.5 sm:pr-3 text-right font-medium">Change</th>
+                <th scope="col" className="py-2 pr-1.5 sm:pr-3 text-right font-medium">Estimated before</th>
+                <th scope="col" className="hidden py-2 text-right font-medium sm:table-cell">News up / down</th>
+              </tr>
+            </thead>
+            <tbody>
+              {data.days.map((day) => (
+                <tr key={day.date} className="border-b border-[#DDD7C9]">
+                  <th scope="row" className="whitespace-nowrap py-2 pr-1.5 sm:pr-3 font-medium">{dayName(day.date, loadedAt)}</th>
+                  <td className="py-2 pr-1.5 sm:pr-3 text-right font-bold">{formatRupees(day.rate)}</td>
+                  <td className="py-2 pr-1.5 sm:pr-3 text-right"><Change amount={day.change} /></td>
+                  <td className="py-2 pr-1.5 sm:pr-3 text-right">{day.estimate === null ? "–" : formatRupees(day.estimate)}</td>
+                  <td className="hidden py-2 text-right sm:table-cell">
+                    {day.news_up === null ? <span aria-label="No news collected">–</span> : `${day.news_up} / ${day.news_down}`}
+                  </td>
                 </tr>
-              </thead>
-              <tbody>
-                {[
-                  { label: `Last ${data.all_tests.tests} rates`, record: data.all_tests },
-                  { label: `Last ${data.recent_tests.tests} rates`, record: data.recent_tests },
-                ].map(({ label, record }) => (
-                  <tr key={label} className="border-b border-[#DDD7C9] tabular-nums">
-                    <th scope="row" className="py-2.5 pr-4 font-medium">{label}</th>
-                    <td className="py-2.5 pr-4">{formatRupees(Math.round(record.average_error))}</td>
-                    <td className="py-2.5 pr-4">{formatRupees(Math.round(record.average_error_if_unchanged))}</td>
-                    <td className="py-2.5">
-                      {record.direction_right} of {record.direction_tests}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-            <p className="mt-3 text-sm text-[#5A5548]">Trained on {data.training_rows} past rates. It retrains itself as new rates arrive.</p>
-            {data.news_test ? (
-              <p className="mt-2 text-sm text-[#5A5548]">
-                News test: over {data.news_test.tests} rates, the average miss was {formatRupees(Math.round(data.news_test.average_error_with_news))} with
-                news added and {formatRupees(Math.round(data.news_test.average_error_without_news))} without.{" "}
-                {data.uses_news
-                  ? "News is helping, so the estimate uses it."
-                  : `The estimate will use news once it clearly helps over ${data.news_test.required_tests} or more.`}
-              </p>
-            ) : null}
-          </div>
+              ))}
+            </tbody>
+          </table>
         ) : null}
       </div>
+
+      {data && accuracy ? (
+        <div className="border-t border-[#DDD7C9] px-4 py-3 text-sm text-[#5A5548] sm:px-5">
+          <p className="max-w-[95ch]">
+            How good is it? Tested on the last {accuracy.tests} rates, using only what was known before each one, it was{" "}
+            {formatRupees(Math.round(accuracy.average_error))} off on average. Guessing &ldquo;no change&rdquo; was{" "}
+            {formatRupees(Math.round(accuracy.average_error_if_unchanged))} off. It got up or down right {accuracy.direction_right} times
+            out of {accuracy.direction_tests}, and it learns from every new rate.
+          </p>
+          {data.news_test ? (
+            <p className="mt-1 max-w-[95ch]">
+              {data.uses_news
+                ? "News is making it more accurate, so the estimate uses the news too."
+                : `News has not made it more accurate so far (${data.news_test.tests} rates tested), so the estimate does not use it yet.`}
+            </p>
+          ) : null}
+        </div>
+      ) : null}
     </section>
   );
 }

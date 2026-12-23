@@ -122,11 +122,11 @@ export function buildBoardGroups(rates: BoardRate[]): BoardGroup[] {
       key: "bars",
       title: "Gold bars",
       rows: [
-        row("GOLD_1KG_9999", "1 kg bar, 99.99", "₹ per gram", 2),
+        row("GOLD_1KG_9999", "1 kg bar, 99.99", "₹ per gram, 24K", 2),
         ...CITIES.map(([code, name]) => ({
           key: `GOLD_100G_999_${code}`,
           title: `100 g bar, 999, ${name}`,
-          unit: "₹ per gram",
+          unit: "₹ per gram, 24K",
           decimals: 2,
           rate: findRate(rates, "GOLD_100G_999", code),
         })),
@@ -159,6 +159,45 @@ export function newestCheck(rates: BoardRate[]): number | null {
 /** Collected in the last 30 seconds: KJPL's file is read every 5. */
 export function isLive(newest: number | null, now: number): boolean {
   return newest !== null && now - newest < 30_000;
+}
+
+const indianDate = (time: number) => new Date(time).toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" });
+
+/** "Today", "Yesterday" or "Mon, 21 Dec" for a date like 2026-12-21. */
+export function dayName(date: string, now: number): string {
+  if (date === indianDate(now)) return "Today";
+  if (date === indianDate(now - 24 * 60 * 60 * 1000)) return "Yesterday";
+  return new Date(`${date}T12:00:00+05:30`).toLocaleDateString("en-IN", { timeZone: "Asia/Kolkata", weekday: "short", day: "numeric", month: "short" });
+}
+
+export interface DailyRate {
+  date: string;
+  rate: number;
+}
+
+/** The current rate against the last rate of an earlier day. Null until that day is known. */
+export function changeSinceDayBefore(rate: BoardRate | undefined, days: DailyRate[]): { amount: number; date: string } | null {
+  const published = parseTime(rate?.source_published_at);
+  if (!rate || published === null) return null;
+  const before = days.find((d) => d.date < indianDate(published));
+  return before ? { amount: rate.latest_price - before.rate, date: before.date } : null;
+}
+
+export interface WeightRow {
+  label: string;
+  price: number;
+  withGst: number | null;
+  change: number | null;
+}
+
+/** The per-gram rate worked out for the weights people buy. 8 grams is one pavan (sovereign). */
+export function weightRows(rate: BoardRate, gst: BoardRate | undefined, change: number | null, weights: Array<[string, number]>): WeightRow[] {
+  return weights.map(([label, grams]) => ({
+    label,
+    price: rate.latest_price * grams,
+    withGst: gst ? gst.latest_price * grams : null,
+    change: change === null ? null : change * grams,
+  }));
 }
 
 /** One check has no high or low, only a price. KJPL's own high and low come without a count. */
@@ -229,6 +268,13 @@ export function newsSides(stories: NewsStory[]): NewsSide[] {
       .sort((a, b) => (parseTime(b.published_at) ?? 0) - (parseTime(a.published_at) ?? 0)),
   });
   return [side("BULLISH", "Could push gold up"), side("BEARISH", "Could push gold down")];
+}
+
+/** One plain sentence on which way the clear stories point. */
+export function newsLean(sides: NewsSide[]): string {
+  const [up, down] = sides.map((s) => s.stories.length);
+  if (up === down) return `Evenly split: ${up} up and ${down} down.`;
+  return `More news points ${up > down ? "up" : "down"}: ${Math.max(up, down)} of the ${up + down} clear ${up + down === 1 ? "story" : "stories"}.`;
 }
 
 /** News feeds often repeat the paper's name at the end of the headline. */
