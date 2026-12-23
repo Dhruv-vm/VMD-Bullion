@@ -124,9 +124,9 @@ The page never passes an old rate off as new.
 
 | When | What the page says |
 |---|---|
-| **Sunday** | No rate is set on Sundays. The last rate stays, with its day |
+| **Sunday** | The market is closed on Sundays, so this is Saturday's rate (or Friday's, when Saturday had none) |
 | **Before 11:15 am** | Today's rate isn't out yet, and when it usually comes |
-| **After 11:15 am, still nothing** | No new rate was set today, as happens on holidays |
+| **After 11:15 am, still nothing** | Due to a holiday, this is yesterday's rate. Said only when the rate was looked for that morning; if the check failed, it says that instead |
 | **Markets shut** | "Markets are closed", with the time prices last moved |
 | **No internet** | No rate at all, until the device is back online |
 
@@ -198,7 +198,7 @@ Found a hole? Write to the address in [`security.txt`](frontend/public/.well-kno
 ```mermaid
 flowchart LR
     subgraph collect["Collect, on a timer"]
-        T["Cloudflare timer<br/>5 rate runs, 3 news runs"] --> A["GitHub Actions<br/>Python collectors"]
+        T["Cloudflare timer<br/>11 rate runs, 3 news runs"] --> A["GitHub Actions<br/>Python collectors"]
         A --> DB[("Neon Postgres<br/>every rate kept")]
     end
     subgraph pour["Pour one copy"]

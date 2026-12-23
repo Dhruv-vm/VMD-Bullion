@@ -7,7 +7,8 @@ const RATES = "kjpl-collector.yml";
 const NEWS = "news-collector.yml";
 
 // UTC time -> workflow, with Indian time beside it. Every time here must match the trigger in wrangler.jsonc.
-// MJDTA usually publishes between 9:25 and 9:50 am but was as late as 10:09, and sometimes changes in the afternoon.
+// MJDTA usually publishes between 9:25 and 9:50 am but was as late as 10:09, and sometimes changes
+// in the afternoon: between 2:30 and 6:05 pm in the days seen so far, so that stretch is checked every half hour.
 const PLAN = {
   "03:45": NEWS, // 9:15 am, so the news is in before the morning rate
   "04:15": RATES, // 9:45 am
@@ -15,7 +16,13 @@ const PLAN = {
   "05:15": RATES, // 10:45 am
   "09:15": NEWS, // 2:45 pm
   "09:45": RATES, // 3:15 pm
+  "10:15": RATES, // 3:45 pm
+  "10:45": RATES, // 4:15 pm
+  "11:15": RATES, // 4:45 pm
+  "11:45": RATES, // 5:15 pm
+  "12:15": RATES, // 5:45 pm
   "12:45": RATES, // 6:15 pm
+  "13:15": RATES, // 6:45 pm
   "15:15": NEWS, // 8:45 pm
 };
 

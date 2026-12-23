@@ -11,6 +11,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 - **The website on Cloudflare** (Cloudflare Worker `vmd-bullion`), without the Python backend. A timer keeps one copy of the rates, news and estimate after each collection, so visits never reach the database. The estimate gives the same results as `next_rate_model.py` on the same data.
 - **Days without a rate**: the page says whether it is Sunday, still early, or a day with no new rate such as a holiday, and says when the markets are closed instead of calling old prices live.
 - **Offline screen**: when a device has no internet, no rate is shown at all, both when the site is opened and when the connection is lost while the page is open. The rates come back by themselves.
+- **Days without a rate**: the page says "Due to a holiday, this is yesterday's rate" or "The market is closed on Sundays, so this is Saturday's rate". It is only called a holiday when the rate was looked for that morning; a failed check says so instead.
 - **Price sanity check**: a live price more than 12% (silver 20%) from the last saved one is not shown.
 - `security.txt`, request limits on wrong addresses too, and Dependabot pull requests for package updates.
 - **README and brand artwork** in `docs/branding/`.
@@ -48,7 +49,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 - News direction now comes from what a headline states, not what it asks, and "lift yields", "high yields" and "rate fears" count as pushing gold down. This changes 64 of 3,937 archived headlines.
 - The website no longer passes `/api/*` and `/health` through to the backend, which had left the portfolio, alerts and database status readable by anyone who could open the site.
 - GRT's rates no longer build up a history: only the current and previous price of each are stored. (The history table is append-only, so unneeded rows could never be deleted.)
-- The timer collects rates at 9:45, 10:15 and 10:45 am, 3:15 and 6:15 pm IST, whatever the earlier runs did. On 2026-12-23 MJDTA published at 10:09, after the 9:45 run, and the 10:15 backup skipped because that run had succeeded.
+- The timer collects rates at 9:45, 10:15 and 10:45 am, then every half hour from 3:15 to 6:45 pm IST, because the rate can change in the afternoon, whatever the earlier runs did. On 2026-12-23 MJDTA published at 10:09, after the 9:45 run, and the 10:15 backup skipped because that run had succeeded.
 - The estimate uses the live world price when the server is reading KJPL's feed.
 - A news source that stops answering is skipped for 10 minutes instead of being retried for all 11 topics, which made some runs take 10 minutes.
 

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { applyLiveUpdates, applySnapshot, believable, buildBoardGroups, changeSinceDayBefore, dayAndTime, dayName, dayRange, findMoves, grtRows, gstPercent, headline, isLive, isOutOfDate, newestCheck, newsLean, newsSides, rangePosition, rupees, shareRate, weightRows, type BoardRate, whyNoRateToday } from "./rate-board.ts";
+import { applyLiveUpdates, applySnapshot, believable, buildBoardGroups, changeSinceDayBefore, dayAndTime, dayName, dayRange, findMoves, grtRows, gstPercent, headline, isLive, isOutOfDate, newestCheck, newsLean, newsSides, oldRateNote, rangePosition, rupees, shareRate, weightRows, type BoardRate, whyNoRateToday } from "./rate-board.ts";
 
 const rate = (over: Partial<BoardRate>): BoardRate => ({
   product_id: "world_gold", city_code: "ALL_INDIA", latest_price: 3595.39, currency: "USD",
@@ -159,14 +159,26 @@ test("GST is worked out from the prices", () => {
   assert.equal(gstPercent(undefined, undefined), "");
 });
 
-test("says why there is no rate today: Sunday, still early, or a holiday", () => {
-  const thursday = Date.parse("2026-12-24T10:05:00+05:30");
-  assert.equal(whyNoRateToday(thursday, Date.parse("2026-12-24T23:50:00+05:30")), null);
-  assert.equal(whyNoRateToday(thursday, Date.parse("2026-12-25T00:10:00+05:30")), "early");
-  assert.equal(whyNoRateToday(thursday, Date.parse("2026-12-25T11:14:00+05:30")), "early");
-  assert.equal(whyNoRateToday(thursday, Date.parse("2026-12-25T11:15:00+05:30")), "none");
-  assert.equal(whyNoRateToday(thursday, Date.parse("2026-12-27T09:00:00+05:30")), "sunday");
-  assert.equal(whyNoRateToday(thursday, Date.parse("2026-12-28T00:30:00+05:30")), "early");
+test("says whose rate is on show and why: Sunday, still early, a holiday, or a failed check", () => {
+  const at = (time: string) => Date.parse(`2026-12-${time}:00+05:30`);
+  const thursday = at("24T10:05");
+  const looked = at("25T10:47");
+  assert.equal(whyNoRateToday(thursday, at("24T23:50"), null), null);
+  assert.equal(oldRateNote(thursday, at("24T23:50"), null), null);
+  assert.equal(whyNoRateToday(thursday, at("25T00:10"), thursday), "early");
+  assert.equal(whyNoRateToday(thursday, at("25T11:14"), looked), "early");
+  assert.equal(whyNoRateToday(thursday, at("25T11:15"), looked), "holiday");
+  // Never a holiday when nobody looked, or only looked before the rate is usually out
+  assert.equal(whyNoRateToday(thursday, at("25T11:15"), thursday), "unchecked");
+  assert.equal(whyNoRateToday(thursday, at("25T11:15"), at("25T09:47")), "unchecked");
+  assert.equal(whyNoRateToday(thursday, at("25T11:15"), null), "unchecked");
+  assert.match(oldRateNote(thursday, at("25T12:00"), looked)!, /^Due to a holiday, this is yesterday’s rate\./);
+  // Sunday names the day the rate is really from: Saturday, or Friday when Saturday had none
+  assert.match(oldRateNote(at("26T09:40"), at("27T09:00"), null)!, /^The market is closed on Sundays, so this is Saturday’s rate\./);
+  assert.match(oldRateNote(at("25T09:40"), at("27T09:00"), null)!, /this is Friday’s rate/);
+  // A Monday holiday after a Sunday
+  assert.match(oldRateNote(at("26T09:40"), at("28T12:00"), at("28T10:47"))!, /^Due to a holiday, this is Saturday’s rate/);
+  assert.match(oldRateNote(at("15T09:40"), at("28T12:00"), at("28T10:47"))!, /this is the rate from 15 December/);
 });
 
 test("a live price far from the last saved one is not believed", () => {

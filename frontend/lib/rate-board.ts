@@ -8,6 +8,8 @@ export interface BoardRate {
   currency?: string;
   source_published_at?: string | null;
   last_collected_at?: string | null;
+  /** When this rate was last looked up, even if it had not changed. */
+  checked_at?: string | null;
   day_high?: number;
   day_low?: number;
   day_checks?: number;
@@ -339,13 +341,39 @@ export function headline(story: Pick<NewsStory, "title" | "source">): string {
   return story.title.endsWith(ending) ? story.title.slice(0, -ending.length) : story.title;
 }
 
-/** MJDTA was as late as 10:09 am in December 2026, and the last morning check is at 10:45. After this, no rate means no rate. */
+/** The rate was as late as 10:09 am in December 2026, and the last morning check is at 10:45. After 11:15, no rate means no rate. */
 const MORNING_OVER = 11 * 60 + 15;
+const MORNING_CHECK = 10 * 60 + 15;
+const indianMinutes = (time: number) => {
+  const india = new Date(time + 5.5 * 60 * 60_000);
+  return india.getUTCHours() * 60 + india.getUTCMinutes();
+};
 
-/** Why the newest rate is not today's: it is Sunday, it is still early, or nothing came, as on a holiday. Null when it is today's. */
-export function whyNoRateToday(published: number, now: number): "sunday" | "early" | "none" | null {
+/**
+ * Why the newest rate is not today's. Null when it is.
+ * It is only called a holiday when the rate was looked for this morning and nothing new was there. Otherwise the checking failed.
+ */
+export function whyNoRateToday(published: number, now: number, checked: number | null): "sunday" | "early" | "holiday" | "unchecked" | null {
   if (indianDate(published) === indianDate(now)) return null;
-  const india = new Date(now + 5.5 * 60 * 60_000);
-  if (india.getUTCDay() === 0) return "sunday";
-  return india.getUTCHours() * 60 + india.getUTCMinutes() < MORNING_OVER ? "early" : "none";
+  if (new Date(now + 5.5 * 60 * 60_000).getUTCDay() === 0) return "sunday";
+  if (indianMinutes(now) < MORNING_OVER) return "early";
+  return checked !== null && indianDate(checked) === indianDate(now) && indianMinutes(checked) >= MORNING_CHECK ? "holiday" : "unchecked";
+}
+
+/** Says whose rate is on show and why, such as "Due to a holiday, this is yesterday's rate." Null when it is today's. */
+export function oldRateNote(published: number, now: number, checked: number | null): string | null {
+  const why = whyNoRateToday(published, now, checked);
+  if (why === null) return null;
+  const show = (options: Intl.DateTimeFormatOptions) => new Date(published).toLocaleDateString("en-IN", { timeZone: "Asia/Kolkata", ...options });
+  const day = 24 * 60 * 60_000;
+  const rate =
+    why !== "sunday" && indianDate(published) === indianDate(now - day) ? "yesterday’s rate"
+    : now - published < 6 * day ? `${show({ weekday: "long" })}’s rate`
+    : `the rate from ${show({ day: "numeric", month: "long" })}`;
+  return {
+    sunday: `The market is closed on Sundays, so this is ${rate}. The next one is due on Monday morning.`,
+    early: `Today’s rate isn’t out yet, so this is ${rate}. The new one usually comes by about 10:15 am.`,
+    holiday: `Due to a holiday, this is ${rate}. If a new one comes, it shows here by itself.`,
+    unchecked: `We couldn’t check today’s rate yet, so this is ${rate}. The new one shows here by itself.`,
+  }[why];
 }
