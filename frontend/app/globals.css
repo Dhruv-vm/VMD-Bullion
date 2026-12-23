@@ -2,6 +2,20 @@
 
 @theme inline {
   --font-sans: var(--font-geist-sans);
+  --font-display: var(--font-unbounded);
+}
+
+/* Brand colours. Never put gold text on white or ivory: it is too pale to read. */
+@theme {
+  --color-maroon: #5e0f2b;
+  --color-maroon-deep: #470a20;
+  --color-gold: #f4b223;
+  --color-ivory: #fff8ea;
+  --color-ink: #2b0a16;
+  --color-muted: #6f5560;
+  --color-line: #e8dcd8;
+  --color-up: #1e7a34;
+  --color-down: #c4261d;
 }
 
 :root {
@@ -9,7 +23,31 @@
 }
 
 body {
-  background: #e4e1d9;
-  color: #1b1812;
+  background: #ffffff;
+  color: var(--color-ink);
   font-family: var(--font-sans), -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+}
+
+/* The gold bar from the logo: wide at the top, set into the maroon */
+.gold-bar {
+  clip-path: polygon(0 0, 100% 0, 94% 100%, 6% 100%);
+}
+
+@media (min-width: 64rem) {
+  .gold-bar {
+    clip-path: polygon(0 0, 100% 0, 86% 100%, 14% 100%);
+  }
+}
+
+/* Lowered into place once, when the page opens */
+@keyframes lower-bar {
+  from {
+    transform: translateY(-100%);
+  }
+}
+
+@media (min-width: 64rem) and (prefers-reduced-motion: no-preference) {
+  .gold-bar {
+    animation: lower-bar 900ms cubic-bezier(0.16, 1, 0.3, 1);
+  }
 }
