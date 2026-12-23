@@ -14,9 +14,9 @@ import {
   gstPercent,
   isLive,
   newestCheck,
+  oldRateNote,
   parseTime,
   rupees,
-  whyNoRateToday,
 } from "../../lib/rate-board";
 import type { LiveData } from "../../lib/site";
 import { BigPrice } from "./BigPrice";
@@ -29,13 +29,6 @@ const WEIGHTS: Array<[number, string]> = [
   [10, "10 g"],
   [50, "50 g"],
 ];
-
-/** Holidays aren't in a list that could go out of date: the page goes by whether a rate came. */
-const WAITING = {
-  early: "Today’s isn’t out yet. The Chennai jewellers’ association (MJDTA) usually sets it by about 10:15 am.",
-  sunday: "The Chennai jewellers’ association (MJDTA) sets no rate on Sundays. The next one is due on Monday morning.",
-  none: "The Chennai jewellers’ association (MJDTA) has set no new rate today, as happens on holidays. This page changes by itself when it does.",
-};
 
 function LiveStatus({ rates, market, isConnected, serverNow }: Pick<HeroProps, "rates" | "market" | "isConnected"> & { serverNow: number }) {
   const [now, setNow] = useState(serverNow);
@@ -156,9 +149,8 @@ export function Hero({ rates, daily, now, market, isConnected }: HeroProps) {
           <div className="max-lg:mx-auto max-lg:mt-9 max-lg:max-w-md max-lg:text-center">
             {gold && published !== null ? (
               <p className="max-w-[52ch] text-ivory/85 lg:mt-4">
-                {day === "Today"
-                  ? `Set at ${clockTime(published, "Asia/Kolkata")} today by the Chennai jewellers’ association (MJDTA). Shops add making charges.`
-                  : `This is the rate from ${day === "Yesterday" ? "yesterday" : day}. ${WAITING[whyNoRateToday(published, now) ?? "early"]}`}
+                {/* Holidays aren't in a list that could go out of date: the page goes by whether a rate came */}
+                {oldRateNote(published, now, parseTime(gold.checked_at)) ?? `Set at ${clockTime(published, "Asia/Kolkata")} today. Shops add making charges.`}
               </p>
             ) : null}
             <div className="mt-4 flex max-lg:justify-center lg:mt-6">

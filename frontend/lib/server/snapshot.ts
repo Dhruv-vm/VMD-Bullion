@@ -104,6 +104,7 @@ export async function buildSnapshot(now = Date.now()): Promise<Snapshot> {
       buy_price: r.buy_price === null ? null : Number(r.buy_price),
       source_published_at: iso(r.source_published_at),
       last_collected_at: iso(r.last_collected_at),
+      checked_at: iso(r.last_verified_at ?? r.last_collected_at),
       ...(today ? { day_high: Number(today.high), day_low: Number(today.low), day_checks: Number(today.checks) } : {}),
     }];
   });
