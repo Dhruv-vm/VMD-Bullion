@@ -13,9 +13,7 @@ on:
     - cron: '8 8 * * *'    # Evening primary
     - cron: '38 8 * * *'   # Evening late backup
 
-    # Proposed consolidated schedule for P0.4:
-    # '30 4,6,8,10,12 * * 1-6' (UTC) — Monday through Saturday across Indian trading hours (10:00 to 18:00 IST).
-    # NOTE: Workflow remains disabled_manually on GitHub Actions pending explicit approval.
+    # These often start hours late. The on-time runs come from the Cloudflare timer in deploy/cloudflare/rate-timer.
 
   workflow_dispatch:
 
@@ -73,6 +71,17 @@ jobs:
           ENABLE_CSV_MIRROR: "true"
         run: |
           PYTHONPATH=backend python scripts/collect_kjpl_csv.py --snapshot-only
+
+      - name: GRT Jewellers rates (one page request)
+        # GRT being unreachable must not stop KJPL's collection
+        continue-on-error: true
+        env:
+          DATABASE_URL: ${{ secrets.NEON_RUNTIME_DATABASE_URL }}
+          REQUIRE_POSTGRES: "true"
+          DB_USE_NULLPOOL: "true"
+          GRT_ENABLED: "true"
+        run: |
+          PYTHONPATH=backend python scripts/collect_grt_rates.py
 
       - name: Run Prospective Shadow Forecast on Latest MJDTA Origin
         env:
