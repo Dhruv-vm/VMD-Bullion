@@ -305,27 +305,35 @@ export function newsLean(sides: NewsSide[]): string {
   return `More news points ${up > down ? "up" : "down"}: ${Math.max(up, down)} of the ${up + down} clear ${up + down === 1 ? "story" : "stories"}.`;
 }
 
-/** A short message with today's rate, for sharing. */
-export function shareText(rate: number, gst: number | null, day: string): string {
-  const lines = [
-    `22K gold in Chennai, ${day}: ${rupees(rate)} per gram`,
-    `1 sovereign (8 g): ${rupees(rate * 8)}${gst ? `, or ${rupees(gst * 8)} with 3% GST` : ""}`,
-    "Before making charges. MJDTA rate, from VMD Bullion.",
-  ];
-  return lines.join("\n");
-}
-
-/** Opens WhatsApp with today's rate ready to send. Null until there is a rate. */
-export function shareLink(rates: BoardRate[]): string | null {
+/** The rate and day to share. The day is when the rate was set, so an old rate never carries today's date. */
+export function shareRate(rates: BoardRate[]): { price: string; day: string; date: string } | null {
   const gold = findRate(rates, "rate_22k");
   const published = parseTime(gold?.source_published_at);
   if (!gold || published === null) return null;
-  const day = new Date(published).toLocaleDateString("en-IN", { timeZone: "Asia/Kolkata", day: "numeric", month: "long", year: "numeric" });
-  return `https://wa.me/?text=${encodeURIComponent(shareText(gold.latest_price, findRate(rates, "rate_22k_gst")?.latest_price ?? null, day))}`;
+  const date = indianDate(published);
+  const day = new Date(published).toLocaleDateString("en-IN", { timeZone: "Asia/Kolkata", day: "numeric", month: "long" });
+  return { price: rupees(gold.latest_price), day, date };
+}
+
+/** The GST in a rate, such as "3%", worked out from the prices before and after it. */
+export function gstPercent(net: BoardRate | undefined, gross: BoardRate | undefined): string {
+  if (!net || !gross) return "";
+  return `${Number(((gross.latest_price / net.latest_price - 1) * 100).toFixed(2))}%`;
 }
 
 /** News feeds often repeat the paper's name at the end of the headline. */
 export function headline(story: Pick<NewsStory, "title" | "source">): string {
   const ending = ` - ${story.source}`;
   return story.title.endsWith(ending) ? story.title.slice(0, -ending.length) : story.title;
+}
+
+/** MJDTA was as late as 10:09 am in December 2026, and the last morning check is at 10:45. After this, no rate means no rate. */
+const MORNING_OVER = 11 * 60 + 15;
+
+/** Why the newest rate is not today's: it is Sunday, it is still early, or nothing came, as on a holiday. Null when it is today's. */
+export function whyNoRateToday(published: number, now: number): "sunday" | "early" | "none" | null {
+  if (indianDate(published) === indianDate(now)) return null;
+  const india = new Date(now + 5.5 * 60 * 60_000);
+  if (india.getUTCDay() === 0) return "sunday";
+  return india.getUTCHours() * 60 + india.getUTCMinutes() < MORNING_OVER ? "early" : "none";
 }

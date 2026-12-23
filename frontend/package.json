@@ -1,5 +1,5 @@
 {
-  "name": "frontend",
+  "name": "vmd-bullion",
   "version": "0.1.0",
   "private": true,
   "scripts": {
@@ -7,21 +7,36 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
-    "test": "node --experimental-strip-types --test lib/rate-board.test.ts lib/poll.test.ts lib/guard.test.ts"
+    "test": "node --experimental-strip-types --test lib/*.test.ts",
+    "build:cloudflare": "vite build",
+    "preview:cloudflare": "wrangler dev --config dist/server/wrangler.json",
+    "deploy:cloudflare": "vinext-cloudflare deploy --config dist/server/wrangler.json"
   },
   "dependencies": {
-    "next": "16.3.5",
-    "react": "19.2.8",
-    "react-dom": "19.2.8"
+    "@fontsource-variable/geist": "^5.3.1",
+    "@fontsource/unbounded": "^5.3.1",
+    "@neondatabase/serverless": "^1.2.2",
+    "@vinext/cloudflare": "^1.5.1",
+    "next": "^16.5.3",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "react-server-dom-webpack": "^19.3.1",
+    "vinext": "^1.4.9"
   },
   "devDependencies": {
+    "@cloudflare/vite-plugin": "^1.72.3",
     "@tailwindcss/postcss": "^4",
     "@types/node": "^20",
     "@types/react": "^19",
     "@types/react-dom": "^19",
+    "@vitejs/plugin-react": "^6.4.0",
+    "@vitejs/plugin-rsc": "^0.5.41",
     "eslint": "^9",
-    "eslint-config-next": "16.3.5",
+    "eslint-config-next": "^16.5.3",
     "tailwindcss": "^4",
-    "typescript": "^5"
-  }
+    "typescript": "^5",
+    "vite": "^8.4.5",
+    "wrangler": "^4.177.0"
+  },
+  "type": "module"
 }

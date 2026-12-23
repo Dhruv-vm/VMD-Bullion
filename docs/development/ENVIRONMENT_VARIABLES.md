@@ -19,12 +19,25 @@ Copy `.env.example` (at repo root) to `.env` for local configuration.
 
 ## Website server (Next.js)
 
-Read by the website's server only. None of these reach the browser. `NEXT_PUBLIC_API_BASE_URL` is no longer used: the browser calls the website, never the backend.
+Read by the website's server only. None of these reach the browser. `NEXT_PUBLIC_API_BASE_URL` is no longer used: the browser calls the website. `BACKEND_API_URL` is no longer used either: the website works without the Python backend.
 
 | Variable | Needed | What it does |
 |---|---|---|
-| `BACKEND_API_URL` | Yes, when hosting | Address of the backend. `http://127.0.0.1:8000` when unset. |
+| `DATABASE_URL` | Yes | The Neon address. The website reads the database itself; the browser never does. On Cloudflare only the timer uses it. |
 | `SITE_SECRET` | Yes, with more than one server | Long random text that signs visitors' passes. A new one is made at each start when unset. |
 | `CLIENT_IP_HEADER` | Yes, behind a host or CDN | Header holding the visitor's address, such as `cf-connecting-ip`, for the request limits. |
+| `SITE_URL` | No | The site's public address, such as `https://example.com`. Used for links to the share picture; without it, the address of the request is used. |
+| `HIDE_FROM_SEARCH` | No | `yes` asks search engines not to list the site. Set in `frontend/wrangler.jsonc` while the site is being tried out; take it out at launch. |
+| `LIVE_FEED_URL` | No | Another address for the live price file, for tests. |
 | `CF_ANALYTICS_TOKEN` | No | Cloudflare Web Analytics token. Counts visits without cookies; off when unset. |
 | `VMD_LAN_HOST` | No | Development only: this computer's Wi-Fi address, so a phone can open the site. |
+
+## Hosting on Cloudflare
+
+The website runs as the Worker `vmd-bullion` (`frontend/wrangler.jsonc`, `frontend/worker/index.ts`), built with vinext: `npm run build:cloudflare`. Cloudflare Pages can't run it, because the pages are built on the server.
+
+- **Rates, history, news and the estimate**: a timer reads Neon 10 and 25 minutes after each collection and keeps one copy in Cloudflare KV (`RATES`). Visitors read that copy, so no visit reaches the database.
+- **Live prices**: read from the supplier's live file when someone is looking, at most every 3 seconds for each running copy of the Worker.
+- **Secrets**: `DATABASE_URL` and `SITE_SECRET`, set when publishing. Never put them in `wrangler.jsonc`.
+- **Free plan**: 100,000 requests a day and 10 ms of computing for each. That is why the share picture is drawn by `lib/server/card.ts` and not `next/og`, and why an open page asks less often after 3 minutes. Past the daily limit the site stops until 5:30 am IST.
+- **Days without a rate**: no list of holidays is kept. The page goes by whether a rate came: Sunday, still early, or none by 11:15 am (`whyNoRateToday` in `lib/rate-board.ts`).

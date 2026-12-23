@@ -29,6 +29,8 @@ export interface LiveData {
   at: number;
   /** False when the server could not refresh the prices, so they may be old. */
   ok: boolean;
+  /** Whether the market is trading, and when its prices last moved. Null when the live prices can't be read. */
+  market: { open: boolean; movedAt: number | null } | null;
   rates: BoardRate[];
 }
 

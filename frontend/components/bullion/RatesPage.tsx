@@ -3,7 +3,7 @@
 import React, { useEffect, useState } from "react";
 import { fetchLive, fetchSite } from "../../lib/api";
 import { poll } from "../../lib/poll";
-import { applySnapshot, findRate, rupees, shareLink } from "../../lib/rate-board";
+import { applySnapshot, findRate, rupees, shareRate } from "../../lib/rate-board";
 import type { SiteData } from "../../lib/site";
 import { Footer } from "./Footer";
 import { GrtPanel } from "./GrtPanel";
@@ -15,7 +15,11 @@ import { wrap } from "./Section";
 import { SectionNav } from "./SectionNav";
 import { TodayRates } from "./TodayRates";
 
+/** Every 5 seconds at first, then slower on a page left open, and slowest while the market is shut. Each check uses up a little of the hosting's daily limit. */
 const LIVE_MS = 5_000;
+const LEFT_OPEN_MS = 15_000;
+const SHUT_MS = 60_000;
+const LEFT_OPEN_AFTER = 3 * 60_000;
 const SITE_MS = 60_000;
 /** One missed check is normal on a phone; two in a row are worth saying. */
 const MISSES_SHOWN = 2;
@@ -24,21 +28,26 @@ export function RatesPage({ initial }: { initial: SiteData }) {
   const [site, setSite] = useState(initial);
   const [misses, setMisses] = useState(initial.ok ? 0 : MISSES_SHOWN);
 
-  // Prices every 5 seconds. A hidden tab doesn't ask.
+  // The moving prices. A hidden tab doesn't ask.
   useEffect(
-    () =>
-      poll(async (signal) => {
+    () => {
+      const opened = Date.now();
+      let isShut = false;
+      const wait = () => (isShut && !document.hidden ? SHUT_MS : Date.now() - opened > LEFT_OPEN_AFTER && !document.hidden ? LEFT_OPEN_MS : LIVE_MS);
+      return poll(async (signal) => {
         if (document.hidden) return true;
         try {
           const live = await fetchLive(signal);
-          if (live.rates.length > 0) setSite((shown) => ({ ...shown, at: live.at, ok: live.ok, rates: applySnapshot(shown.rates, live.rates) }));
+          if (live.rates.length > 0) setSite((shown) => ({ ...shown, at: live.at, ok: live.ok, market: live.market, rates: applySnapshot(shown.rates, live.rates) }));
+          isShut = live.market?.open === false;
           setMisses((n) => (live.ok ? 0 : n + 1));
           return live.ok;
         } catch {
           if (!signal.aborted) setMisses((n) => n + 1);
           return false;
         }
-      }, LIVE_MS),
+      }, wait);
+    },
     []
   );
 
@@ -61,12 +70,26 @@ export function RatesPage({ initial }: { initial: SiteData }) {
     []
   );
 
+  // For the offline page: it can say the last rate this device saw, with its day
+  const share = shareRate(site.rates);
+  const [price, day] = [share?.price, share?.day];
+  useEffect(() => {
+    try {
+      if (price && day) localStorage.setItem("vmdLastRate", JSON.stringify({ price, day }));
+    } catch {
+      // Storage can be switched off
+    }
+  }, [price, day]);
+  useEffect(() => {
+    if (process.env.NODE_ENV === "production") navigator.serviceWorker?.register("/sw.js").catch(() => {});
+  }, []);
+
   const failed = misses >= MISSES_SHOWN;
   const { rates, daily, at } = site;
   const gold = findRate(rates, "rate_22k");
   return (
     <>
-      <Hero rates={rates} daily={daily} now={at} isConnected={!failed} />
+      <Hero rates={rates} daily={daily} now={at} market={site.market} isConnected={!failed} />
       <SectionNav rateText={gold ? rupees(gold.latest_price) : null} />
       <main>
         {failed ? (
@@ -79,7 +102,7 @@ export function RatesPage({ initial }: { initial: SiteData }) {
         <div id="next" className="bg-ivory lg:scroll-mt-10"><div className={`${wrap} py-14 lg:py-20`}><NextRatePanel data={site.next} now={at} /></div></div>
         <div id="news" className={`${wrap} py-14 lg:scroll-mt-10 lg:py-20`}><NewsPanel news={site.news} now={at} /></div>
       </main>
-      <Footer rateText={gold ? rupees(gold.latest_price) : null} shareHref={gold ? shareLink(rates) : null} />
+      <Footer rateText={gold ? rupees(gold.latest_price) : null} share={share} />
     </>
   );
 }

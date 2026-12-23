@@ -1,5 +1,5 @@
 import React from "react";
-import { BoardRate, DailyRate, changeSinceDayBefore, dayName, findRate, parseTime, rupees, weightRows } from "../../lib/rate-board";
+import { BoardRate, DailyRate, changeSinceDayBefore, dayName, findRate, gstPercent, parseTime, rupees, weightRows } from "../../lib/rate-board";
 import { Change } from "./Change";
 import { SectionTitle } from "./Section";
 import { WeekChart } from "./WeekChart";
@@ -31,7 +31,7 @@ export function TodayRates({ rates, daily, now }: { rates: BoardRate[]; daily: R
               <th scope="col" className={`${num} hidden font-medium sm:table-cell`}>{change ? dayName(change.date, now) : "Day before"}</th>
               <th scope="col" className={`${num} font-medium`}>{day}</th>
               <th scope="col" className={`${num} font-medium`}>Change</th>
-              <th scope="col" className="hidden py-3 pl-2 text-right font-medium sm:table-cell sm:pl-4">With 3% GST</th>
+              <th scope="col" className="hidden py-3 pl-2 text-right font-medium sm:table-cell sm:pl-4">With {gstPercent(gold, findRate(rates, "rate_22k_gst"))} GST</th>
             </tr>
           </thead>
           {METALS.map(({ title, id, weights }) => {

@@ -1,4 +1,5 @@
 import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
+import { setting } from "./runtime.ts";
 
 /*
  * Keeps the website's API for the website. It raises the effort needed to copy the prices in bulk; nothing can fully stop
@@ -9,8 +10,9 @@ export const COOKIE = "vmd_pass";
 export const PASS_SECONDS = 12 * 60 * 60;
 
 const shared = globalThis as { vmdSecret?: string; vmdHits?: Map<string, { count: number; until: number }> };
-// Without SITE_SECRET a new one is made at each start; open pages then renew their pass by themselves
-const secret = () => (shared.vmdSecret ??= process.env.SITE_SECRET || randomBytes(32).toString("hex"));
+// Without SITE_SECRET a new one is made at each start; open pages then renew their pass by themselves.
+// Cloudflare runs many copies of the site at once, so there it must be set or a pass from one copy fails in another.
+const secret = () => (shared.vmdSecret ??= setting("SITE_SECRET") || randomBytes(32).toString("hex"));
 const hits = () => (shared.vmdHits ??= new Map());
 
 const sign = (text: string, agent: string) => createHmac("sha256", secret()).update(`${text}|${agent}`).digest("base64url");
