@@ -10,7 +10,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 ### Added
 - **The website on Cloudflare** (Cloudflare Worker `vmd-bullion`), without the Python backend. A timer keeps one copy of the rates, news and estimate after each collection, so visits never reach the database. The estimate gives the same results as `next_rate_model.py` on the same data.
 - **Days without a rate**: the page says whether it is Sunday, still early, or a day with no new rate such as a holiday, and says when the markets are closed instead of calling old prices live.
-- **Offline page**: shown when a device has no internet, with the last 22K rate it saw and the day that rate was set. No prices are kept to be shown as current.
+- **Offline screen**: when a device has no internet, no rate is shown at all, both when the site is opened and when the connection is lost while the page is open. The rates come back by themselves.
+- **Price sanity check**: a live price more than 12% (silver 20%) from the last saved one is not shown.
+- `security.txt`, request limits on wrong addresses too, and Dependabot pull requests for package updates.
+- **README and brand artwork** in `docs/branding/`.
 - **"Page not found" and error pages** in the brand, which check the visitor's internet and say whether that is the trouble.
 - Security: Next.js 16.5.3 (16.3.5 had known holes, one critical), a content security policy, HTTPS only, request limits counted by Cloudflare, and only GET and HEAD on pages.
 

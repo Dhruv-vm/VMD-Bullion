@@ -1,5 +1,5 @@
 /* Shows offline.html when a page can't be opened for lack of internet. Prices are never kept: an old one could pass for new. */
-const CACHE = "vmd-offline-2";
+const CACHE = "vmd-offline-3";
 
 self.addEventListener("install", (event) => {
   event.waitUntil(caches.open(CACHE).then((cache) => cache.add(new Request("/offline.html", { cache: "reload" }))).then(() => self.skipWaiting()));
