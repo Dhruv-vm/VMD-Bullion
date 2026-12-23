@@ -207,6 +207,8 @@ class ProviderAdapter(ABC):
     provider_type: str = "RETAILER"  # RETAILER, ASSOCIATION, EXCHANGE, WHOLESALER
     website_url: str = ""
     is_available: bool = True
+    # False: only the latest rate is stored, not every change
+    keeps_history: bool = True
 
     @abstractmethod
     def fetch_raw(self) -> RawPayload:

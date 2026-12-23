@@ -146,7 +146,7 @@ When altering or extending VMD Bullion, follow these specific guidelines:
 
 ### What You CAN Alter & Improve:
 1. **Frontend Modularization**:
-   - The website is one page with no tabs. Its panels are in `frontend/components/bullion/`. The news, portfolio, alerts, history and data monitor APIs still exist but have no screen.
+   - The website is one page with no tabs. Its panels are in `frontend/components/bullion/`. The portfolio, alerts, history and data monitor APIs still exist but have no screen.
 2. **Institutional Analytics**:
    - Add MCX vs Spot basis spread tracking (`KJPL Cash - MCX Near Month`).
    - Add city spread heatmaps (e.g. Chennai vs Mumbai arbitrage spread in INR/10g).

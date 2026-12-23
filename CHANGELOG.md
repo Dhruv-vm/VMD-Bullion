@@ -15,6 +15,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 - **Next 22K rate estimate** (experimental, `/api/predictions/next-rate`): one-input ridge regression on the gap between the MJDTA rate and the world gold price, refitted on each request, shown with its walk-forward record. Separate from `EXPERIMENT_PROTOCOL_V1` and its ledger.
 - `age_display` on `/api/bullion/provider-rates` and `/api/bullion/provider-comparison` quotes.
 
+- **News panel**: headlines from the last two days that could move gold, split into up and down. `/api/news/live-signal` now also returns `last_collected_at`.
+- **News test in the next-rate estimate**: the same model with and without news on the same rates. The estimate uses news only after 30 or more tests in which the average gain is more than twice its standard error.
+- The news collector is on again (it was switched off by hand after 2026-11-12). The Cloudflare timer starts it at 9:15 am, 2:45 pm and 8:45 pm IST.
+
+### Changed
+- GRT's rates no longer build up a history: only the current and previous price of each are stored. (The history table is append-only, so unneeded rows could never be deleted.)
+- The timer collects rates at 9:45, 10:15 and 10:45 am, 3:15 and 6:15 pm IST, whatever the earlier runs did. On 2026-12-23 MJDTA published at 10:09, after the 9:45 run, and the 10:15 backup skipped because that run had succeeded.
+- The estimate uses the live world price when the server is reading KJPL's feed.
+- A news source that stops answering is skipped for 10 minutes instead of being retried for all 11 topics, which made some runs take 10 minutes.
+
 ### Removed
 - All ten tabs and the dark terminal theme. Overview, India bullion, rate sources and global markets repeated the board. News had collected once, and the vault and alerts were empty. The MJDTA shadow forecast, history, data monitor and settings screens went too. Their APIs, stored data and scheduled jobs are unchanged.
 

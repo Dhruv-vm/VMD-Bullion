@@ -8,6 +8,10 @@ One input (how far the gap is from its recent average) and one ridge regression,
 archived CSVs plus the database. The history is far too short for anything larger: XGBoost with the settings in
 ml/training/train_model.py did worse than guessing "no change" on the most recent dates (tested 2026-12-22).
 
+News is tested beside it as a second input: of the stories seen in the day before a rate, how many could push gold up
+against down. The estimate uses news only once that clearly beats the same model without it (see `_news_test`). On
+2026-12-23 it made no difference: 91.6 rupees average miss with news against 91.5 without, over 21 rates.
+
 This is separate from EXPERIMENT_PROTOCOL_V1 and never writes to its forecast ledger.
 """
 from __future__ import annotations
@@ -17,20 +21,26 @@ import csv
 import math
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
+from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
 import numpy as np
-from sqlalchemy import select
+from sqlalchemy import func, select
+from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from app.models.bullion import BullionRateObservation
+from app.models.research import NewsArticleRecord, NewsLabelRecord
+from app.services.kjpl.live_rate_service import live_quote_cache
 from app.services.prediction.mjdta_series import load_and_audit_mjdta_series, load_mjdta_observations_from_db
+from app.services.sentiment.gold_impact import evaluate_gold_impact
 from app.services.sentiment.provenance import parse_utc_iso
 
 REPO_ROOT = Path(__file__).resolve().parents[4]
 KJPL_ARCHIVE = REPO_ROOT / "data/kjpl/kjpl_rates.csv"
 MARKET_ARCHIVE = REPO_ROOT / "data/market/market_rates.csv"
+NEWS_ARCHIVE = REPO_ROOT / "data/news/news_archive_audited.csv"
 
 TROY_OUNCE_GRAMS = 31.1034768
 MIN_ROWS = 50
@@ -43,6 +53,12 @@ MAX_SPOT_AGE = timedelta(hours=48)
 # In a backtest, stop reading world prices this long before the next rate came out
 CUTOFF_BEFORE_NEXT_RATE = timedelta(minutes=30)
 
+NEWS_WINDOW = timedelta(hours=24)
+# The archive kept only publication times, so assume its stories were readable two hours later
+ARCHIVE_NEWS_DELAY = timedelta(hours=2)
+FIRST_NEWS_TEST_ROW = 15
+MIN_NEWS_TESTS = 30
+
 Series = list[tuple[datetime, float]]
 
 
@@ -52,10 +68,17 @@ class TrainingRow:
     rate: float
     next_rate: float
     gap_drift: float
+    cutoff: datetime
 
     @property
     def target(self) -> float:
         return math.log(self.next_rate / self.rate)
+
+
+@dataclass(frozen=True)
+class Story:
+    seen_at: datetime
+    impact: str
 
 
 def _utc(dt: datetime) -> datetime:
@@ -119,7 +142,77 @@ def load_world_price(db: Session, archive: Path = MARKET_ARCHIVE) -> Series:
             seen = _utc(observed_at)
             if archive_end is None or seen > archive_end:
                 prices.append((seen, float(price) * usdinr / TROY_OUNCE_GRAMS))
+
+    # The live price the board shows, when this server is reading KJPL's feed
+    live = {q["product_id"]: q for q in live_quote_cache.get_all()}
+    gold, dollar = live.get("KJPL_SPOT_GOLD_USD"), live.get("KJPL_SPOT_USDINR")
+    if gold and dollar:
+        seen = _utc(datetime.fromisoformat(gold["last_collected_at"]))
+        prices.append((seen, gold["latest_price"] * dollar["latest_price"] / TROY_OUNCE_GRAMS))
     return sorted(prices)
+
+
+@lru_cache(maxsize=2)
+def _archived_stories(archive: Path) -> tuple[Story, ...]:
+    """One entry per story, however many papers ran it. Daily price round-ups are not news."""
+    if not archive.exists():
+        return ()
+    found: dict[str, tuple[datetime, set[str]]] = {}
+    with archive.open(encoding="utf-8") as fh:
+        for row in csv.DictReader(fh):
+            published = parse_utc_iso(row.get("published_at"))
+            if not published or row.get("provenance_status") in ("SYNTHETIC_FIXTURE", "DUPLICATE", "INVALID"):
+                continue
+            label = evaluate_gold_impact(title=row["title"], published_at=published)
+            if label["is_price_report"]:
+                continue
+            first, impacts = found.get(row["story_cluster_id"], (published, set()))
+            found[row["story_cluster_id"]] = (min(first, published), impacts | {label["gold_impact"]})
+    return tuple(Story(_utc(first) + ARCHIVE_NEWS_DELAY, _overall(impacts)) for first, impacts in found.values())
+
+
+def _overall(impacts: set[str]) -> str:
+    if {"BULLISH", "BEARISH"} <= impacts:
+        return "MIXED"
+    return next((i for i in ("BULLISH", "BEARISH") if i in impacts), "UNKNOWN")
+
+
+def load_stories(db: Session, archive: Path = NEWS_ARCHIVE) -> list[Story]:
+    stories = list(_archived_stories(archive))
+    try:
+        rows = db.execute(
+            select(
+                NewsLabelRecord.story_cluster_id,
+                NewsLabelRecord.gold_impact,
+                NewsLabelRecord.is_price_report,
+                func.min(NewsArticleRecord.first_seen_at),
+            )
+            .join(NewsArticleRecord, NewsArticleRecord.story_cluster_id == NewsLabelRecord.story_cluster_id)
+            .where(NewsLabelRecord.model_name == "deterministic_rules_v2", NewsArticleRecord.first_seen_at.is_not(None))
+            .group_by(
+                NewsLabelRecord.story_cluster_id,
+                NewsLabelRecord.gold_impact,
+                NewsLabelRecord.is_price_report,
+            )
+        ).all()
+    except SQLAlchemyError:
+        db.rollback()
+        return stories
+    found: dict[str, tuple[datetime, set[str]]] = {}
+    for cluster, impact, is_price_report, seen in rows:
+        if not is_price_report:
+            first, impacts = found.get(cluster, (_utc(seen), set()))
+            found[cluster] = (min(first, _utc(seen)), impacts | {impact})
+    return stories + [Story(first, _overall(impacts)) for first, impacts in found.values()]
+
+
+def news_balance(stories: list[Story], moment: datetime) -> float | None:
+    """From -1 (every story could push gold down) to 1 (all up), or None when no news was collected that day."""
+    recent = [s.impact for s in stories if moment - NEWS_WINDOW <= s.seen_at <= moment]
+    if not recent:
+        return None
+    up, down = recent.count("BULLISH"), recent.count("BEARISH")
+    return (up - down) / (up + down) if up + down else 0.0
 
 
 def _price_at(prices: Series, times: list[datetime], moment: datetime) -> float | None:
@@ -147,24 +240,58 @@ def build_rows(rates: Series, prices: Series, now: datetime) -> tuple[list[Train
         if upcoming is None:
             return rows, drift
         if drift is not None and upcoming[0] - published_at <= MAX_DAYS_BETWEEN_RATES:
-            rows.append(TrainingRow(published_at, rate, upcoming[1], drift))
+            rows.append(TrainingRow(published_at, rate, upcoming[1], drift, moment))
     return rows, None
 
 
+def _ridge(inputs: np.ndarray, targets: np.ndarray, today: np.ndarray) -> float:
+    """Ridge regression on standardised inputs. Returns the predicted log change."""
+    scale = inputs.std(axis=0)
+    scale[scale == 0] = 1.0
+    z = (inputs - inputs.mean(axis=0)) / scale
+    weights = np.linalg.solve(z.T @ z + RIDGE_ALPHA * np.eye(z.shape[1]), z.T @ (targets - targets.mean()))
+    return float(targets.mean() + ((today - inputs.mean(axis=0)) / scale) @ weights)
+
+
 def fit_predict(train: list[TrainingRow], drift: float) -> float:
-    """Ridge regression on the one standardised input. Returns the predicted log change."""
-    x = np.array([r.gap_drift for r in train])
-    y = np.array([r.target for r in train])
-    scale = x.std() or 1.0
-    z = (x - x.mean()) / scale
-    slope = float(z @ (y - y.mean()) / (z @ z + RIDGE_ALPHA))
-    return float(y.mean()) + slope * (drift - float(x.mean())) / float(scale)
+    return _ridge(np.array([[r.gap_drift] for r in train]), np.array([r.target for r in train]), np.array([drift]))
+
+
+def fit_predict_with_news(train: list[tuple[TrainingRow, float]], drift: float, balance: float) -> float:
+    inputs = np.array([[r.gap_drift, b] for r, b in train])
+    return _ridge(inputs, np.array([r.target for r, _ in train]), np.array([drift, balance]))
+
+
+def _miss(row: TrainingRow, predicted: float) -> float:
+    return abs(row.rate * math.exp(predicted) - row.next_rate)
+
+
+def _news_test(rows: list[TrainingRow], stories: list[Story]) -> tuple[dict[str, Any] | None, list[tuple[TrainingRow, float]]]:
+    """
+    The same model with and without news, on the same rates, each predicted only from earlier ones.
+    News counts as helping after MIN_NEWS_TESTS rates, if its average gain is more than twice its standard error.
+    """
+    covered = [(r, b) for r in rows if (b := news_balance(stories, r.cutoff)) is not None]
+    tests = range(FIRST_NEWS_TEST_ROW, len(covered))
+    if len(tests) < 2:
+        return None, covered
+    with_news = np.array([_miss(covered[i][0], fit_predict_with_news(covered[:i], covered[i][0].gap_drift, covered[i][1])) for i in tests])
+    without = np.array([_miss(covered[i][0], fit_predict([r for r, _ in covered[:i]], covered[i][0].gap_drift)) for i in tests])
+    gain = without - with_news
+    helps = len(tests) >= MIN_NEWS_TESTS and gain.mean() > 2 * gain.std(ddof=1) / math.sqrt(len(gain))
+    return {
+        "tests": len(tests),
+        "required_tests": MIN_NEWS_TESTS,
+        "average_error_with_news": round(float(with_news.mean()), 1),
+        "average_error_without_news": round(float(without.mean()), 1),
+        "helps": bool(helps),
+    }, covered
 
 
 def _score(tests: list[tuple[TrainingRow, float]]) -> dict[str, Any] | None:
     if not tests:
         return None
-    model = [abs(r.rate * math.exp(p) - r.next_rate) for r, p in tests]
+    model = [_miss(r, p) for r, p in tests]
     same = [abs(r.rate - r.next_rate) for r, _ in tests]
     moved = [(r, p) for r, p in tests if r.next_rate != r.rate]
     return {
@@ -195,6 +322,8 @@ def estimate_next_rate(db: Session, now: datetime | None = None) -> dict[str, An
         "likely_high": None,
         "all_tests": None,
         "recent_tests": None,
+        "news_test": None,
+        "uses_news": False,
     }
     if len(rows) < MIN_ROWS:
         return result
@@ -203,13 +332,21 @@ def estimate_next_rate(db: Session, now: datetime | None = None) -> dict[str, An
     tests = [(rows[i], fit_predict(rows[:i], rows[i].gap_drift)) for i in range(FIRST_TEST_ROW, len(rows))]
     result["all_tests"] = _score(tests)
     result["recent_tests"] = _score(tests[-RECENT_TESTS:])
+    stories = load_stories(db)
+    result["news_test"], covered = _news_test(rows, stories)
     if drift is None:
         result["status"] = "WORLD_PRICE_TOO_OLD"
         return result
 
-    estimate = rates[-1][1] * math.exp(fit_predict(rows, drift))
+    balance = news_balance(stories, now)
+    if result["news_test"] and result["news_test"]["helps"] and balance is not None:
+        result["uses_news"] = True
+        change = fit_predict_with_news(covered, drift, balance)
+    else:
+        change = fit_predict(rows, drift)
+    estimate = rates[-1][1] * math.exp(change)
     # Eight in ten past misses were smaller than this
-    margin = float(np.quantile([abs(r.rate * math.exp(p) - r.next_rate) for r, p in tests], 0.8))
+    margin = float(np.quantile([_miss(r, p) for r, p in tests], 0.8))
     result.update(
         status="EXPERIMENTAL",
         estimate=round(estimate),

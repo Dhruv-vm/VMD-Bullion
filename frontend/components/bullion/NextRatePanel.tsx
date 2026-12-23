@@ -24,6 +24,13 @@ interface NextRate {
   likely_high: number | null;
   all_tests: TestRecord | null;
   recent_tests: TestRecord | null;
+  news_test: {
+    tests: number;
+    required_tests: number;
+    average_error_with_news: number;
+    average_error_without_news: number;
+  } | null;
+  uses_news: boolean;
 }
 
 const REFRESH_MS = 15 * 60_000;
@@ -70,7 +77,7 @@ export function NextRatePanel() {
         <div>
           <p className="max-w-[70ch] text-sm text-[#5A5548]">
             An experiment, not advice. It estimates the next Chennai (MJDTA) rate from how far the world gold price has
-            moved since the last one.
+            moved since the last one{data?.uses_news ? ", and from the news of the past day" : ""}.
           </p>
 
           {error ? <p role="alert" className="mt-4 text-sm text-[#B42318]">The estimate could not be loaded. {error}</p> : null}
@@ -133,6 +140,15 @@ export function NextRatePanel() {
               </tbody>
             </table>
             <p className="mt-3 text-sm text-[#5A5548]">Trained on {data.training_rows} past rates. It retrains itself as new rates arrive.</p>
+            {data.news_test ? (
+              <p className="mt-2 text-sm text-[#5A5548]">
+                News test: over {data.news_test.tests} rates, the average miss was {formatRupees(Math.round(data.news_test.average_error_with_news))} with
+                news added and {formatRupees(Math.round(data.news_test.average_error_without_news))} without.{" "}
+                {data.uses_news
+                  ? "News is helping, so the estimate uses it."
+                  : `The estimate will use news once it clearly helps over ${data.news_test.required_tests} or more.`}
+              </p>
+            ) : null}
           </div>
         ) : null}
       </div>

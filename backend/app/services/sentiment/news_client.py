@@ -553,6 +553,8 @@ class NewsClient:
 
             except requests.RequestException as exc:
                 if attempt == self.max_retries - 1:
+                    # Not answering: go straight to RSS for the other topics instead of waiting on each one
+                    self.__class__._gdelt_throttled_until = time.time() + 600.0
                     raise RuntimeError(
                         f"GDELT request failed after {self.max_retries} attempts."
                     ) from exc

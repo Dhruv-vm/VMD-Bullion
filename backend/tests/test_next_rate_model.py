@@ -24,9 +24,10 @@ def _market(days: int, seed: int = 1):
 
 @pytest.fixture
 def patched(monkeypatch):
-    def apply(rates, prices):
+    def apply(rates, prices, stories=()):
         monkeypatch.setattr(model, "load_rates", lambda db: rates)
         monkeypatch.setattr(model, "load_world_price", lambda db: prices)
+        monkeypatch.setattr(model, "load_stories", lambda db: stories)
     return apply
 
 
@@ -78,3 +79,40 @@ def test_long_breaks_between_rates_are_left_out():
     rows, _ = model.build_rows(shifted, sorted(moved), shifted[-1][0])
     assert all(r.published_at != rates[9][0] for r in rows)
     assert all(math.isfinite(r.gap_drift) for r in rows)
+
+
+def _stories(rates, impact_for):
+    """Four stories, seen three hours before each rate."""
+    return [
+        model.Story(t - timedelta(hours=3), impact_for(i)) for i, (t, _) in enumerate(rates) for _ in range(4)
+    ]
+
+
+def test_news_is_used_only_once_it_clearly_helps(patched):
+    rng = np.random.default_rng(3)
+    moves = rng.choice([-0.01, 0.01], 79)
+    rates = [(START, 11000.0)]
+    for i, move in enumerate(moves):
+        rates.append((START + timedelta(days=i + 1), rates[-1][1] * math.exp(move)))
+    prices = [(t - timedelta(hours=12), 10000.0) for t, _ in rates] + [(rates[-1][0], 10000.0)]
+    now = rates[-1][0] + timedelta(hours=1)
+
+    telling = _stories(rates[1:], lambda i: "BULLISH" if moves[i] > 0 else "BEARISH")
+    patched(rates, sorted(prices), telling + [model.Story(now, "BULLISH")])
+    result = model.estimate_next_rate(None, now=now)
+    assert result["news_test"]["helps"] and result["uses_news"]
+    assert result["news_test"]["average_error_with_news"] < result["news_test"]["average_error_without_news"]
+
+    noise = _stories(rates[1:], lambda i: str(rng.choice(["BULLISH", "BEARISH"])))
+    patched(rates, sorted(prices), noise + [model.Story(now, "BULLISH")])
+    result = model.estimate_next_rate(None, now=now)
+    assert result["news_test"]["tests"] >= model.MIN_NEWS_TESTS
+    assert not result["news_test"]["helps"] and not result["uses_news"]
+
+
+def test_news_seen_after_the_cutoff_is_ignored_and_a_day_without_news_is_not_neutral():
+    noon = START
+    early, late = model.Story(noon - timedelta(hours=1), "BEARISH"), model.Story(noon + timedelta(minutes=1), "BULLISH")
+    assert model.news_balance([early, late], noon) == -1.0
+    assert model.news_balance([late], noon) is None
+    assert model.news_balance([model.Story(noon, "UNKNOWN")], noon) == 0.0

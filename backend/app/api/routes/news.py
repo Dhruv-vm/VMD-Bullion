@@ -1,10 +1,14 @@
 from __future__ import annotations
 
+from datetime import timezone
 from typing import Any
+
 from fastapi import APIRouter, Depends, HTTPException
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.db.session import get_db
+from app.models.research import NewsCollectionRun
 from app.services.sentiment.news_service import (
     get_latest_news_db,
     get_live_news_signal_db,
@@ -50,10 +54,11 @@ def get_live_news_signal(
     Fails closed with HTTP 503 if database access fails in production/PostgreSQL mode.
     """
     try:
-        return get_live_news_signal_db(
-            db=db,
-            window_hours=window_hours,
-        )
+        signal = get_live_news_signal_db(db=db, window_hours=window_hours)
+        completed = db.scalar(select(func.max(NewsCollectionRun.completed_at)).where(NewsCollectionRun.status != "FAILED"))
+        if completed is not None and completed.tzinfo is None:
+            completed = completed.replace(tzinfo=timezone.utc)
+        return {**signal, "last_collected_at": completed.isoformat() if completed else None}
     except RuntimeError as exc:
         raise HTTPException(status_code=503, detail=str(exc)) from exc
 

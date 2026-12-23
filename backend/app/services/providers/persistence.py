@@ -80,6 +80,7 @@ def persist_normalized_observations(
     observations: list[NormalizedObservation],
     db: Session,
     enforced_provider_id: str | None = None,
+    keep_history: bool = True,
 ) -> dict[str, int]:
     """
     Persist normalized provider observations into bullion_latest_rates and bullion_rate_observations.
@@ -92,6 +93,9 @@ def persist_normalized_observations(
     3. Monotonicity: Out-of-order observations with older timestamps cannot regress latest rates.
     4. Deduplication: Exact repeat polls refresh last_verified_at without bloating the observation ledger.
     5. Atomic Transactions: Entire batch commits or rolls back atomically.
+
+    With keep_history=False only the latest rate (and the price before it) is stored. The history table is
+    append-only, so rows a provider does not need must never be written: they cannot be deleted later.
     """
     now_utc = datetime.now(timezone.utc)
     inserted_latest = 0
@@ -239,7 +243,7 @@ def persist_normalized_observations(
                             updated_latest += 1
 
             # 2. Append BullionRateObservation unless exact duplicate
-            if not is_duplicate_obs:
+            if keep_history and not is_duplicate_obs:
                 observation_record = BullionRateObservation(
                     provider_id=prov_id,
                     city_code=city_code,
