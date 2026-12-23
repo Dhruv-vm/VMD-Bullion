@@ -7,7 +7,7 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
-    "test": "node --experimental-strip-types --test lib/rate-board.test.ts lib/poll.test.ts"
+    "test": "node --experimental-strip-types --test lib/rate-board.test.ts lib/poll.test.ts lib/guard.test.ts"
   },
   "dependencies": {
     "next": "16.3.5",

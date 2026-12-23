@@ -1,16 +1,16 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { applyLiveUpdates, applySnapshot, buildBoardGroups, changeSinceDayBefore, dayAndTime, dayName, dayRange, findMoves, grtRows, headline, isLive, isOutOfDate, newestCheck, newsLean, newsSides, rangePosition, rupees, weightRows, type BoardRate } from "./rate-board.ts";
+import { applyLiveUpdates, applySnapshot, buildBoardGroups, changeSinceDayBefore, dayAndTime, dayName, dayRange, findMoves, grtRows, headline, isLive, isOutOfDate, newestCheck, newsLean, newsSides, rangePosition, rupees, shareText, weightRows, type BoardRate } from "./rate-board.ts";
 
 const rate = (over: Partial<BoardRate>): BoardRate => ({
-  product_id: "KJPL_SPOT_GOLD_USD", city_code: "ALL_INDIA", latest_price: 3595.39, currency: "USD",
+  product_id: "world_gold", city_code: "ALL_INDIA", latest_price: 3595.39, currency: "USD",
   last_collected_at: "2026-12-22T16:30:56Z", ...over,
 });
 
 test("each city row gets its own rate and missing rates stay empty", () => {
   const groups = buildBoardGroups([
-    rate({ product_id: "GOLD_100G_999", city_code: "MUMBAI", latest_price: 12780.95 }),
-    rate({ product_id: "GOLD_100G_999", city_code: "CHENNAI", latest_price: 12770 }),
+    rate({ product_id: "bar_100g", city_code: "MUMBAI", latest_price: 12780.95 }),
+    rate({ product_id: "bar_100g", city_code: "CHENNAI", latest_price: 12770 }),
   ]);
   const bars = groups.find((g) => g.key === "bars")!.rows;
   assert.equal(bars.find((r) => r.key.endsWith("MUMBAI"))?.rate?.latest_price, 12780.95);
@@ -26,11 +26,11 @@ test("a rate last collected weeks ago is out of date", () => {
 });
 
 test("only prices that changed flash, buying and selling separately", () => {
-  const before = [rate({ buy_price: 3589.41, latest_price: 3589.79 }), rate({ product_id: "KJPL_SPOT_USDINR", latest_price: 92.75 })];
+  const before = [rate({ buy_price: 3589.41, latest_price: 3589.79 }), rate({ product_id: "dollar", latest_price: 92.75 })];
   const after = applyLiveUpdates(before, [
-    { city_code: "ALL_INDIA", product_id: "KJPL_SPOT_GOLD_USD", buy_price: 3589.42, latest_price: 3589.71, last_collected_at: "2026-12-22T18:28:49Z" },
+    { city_code: "ALL_INDIA", product_id: "world_gold", buy_price: 3589.42, latest_price: 3589.71, last_collected_at: "2026-12-22T18:28:49Z" },
   ]);
-  assert.deepEqual(findMoves(before, after), { "ALL_INDIA/KJPL_SPOT_GOLD_USD": { buy: "up", sell: "down" } });
+  assert.deepEqual(findMoves(before, after), { "ALL_INDIA/world_gold": { buy: "up", sell: "down" } });
   assert.deepEqual(findMoves(after, after), {});
   assert.deepEqual(findMoves([], after), {}); // first load is not a change
 });
@@ -102,7 +102,7 @@ test("days are named by the date in India", () => {
 });
 
 test("the change is from the last rate of an earlier day, not from another rate the same day", () => {
-  const today = rate({ product_id: "MJDTA_GOLD_22K", latest_price: 11560, source_published_at: "2026-12-23T04:39:18Z" });
+  const today = rate({ product_id: "rate_22k", latest_price: 11560, source_published_at: "2026-12-23T04:39:18Z" });
   const days = [{ date: "2026-12-23", rate: 11550 }, { date: "2026-12-22", rate: 11540 }];
   assert.deepEqual(changeSinceDayBefore(today, days), { amount: 20, date: "2026-12-22" });
   assert.equal(changeSinceDayBefore(today, days.slice(0, 1)), null);
@@ -136,4 +136,19 @@ test("paise show only on small amounts", () => {
   assert.equal(rupees(164.8), "₹164.80");
   assert.equal(rupees(160), "₹160");
   assert.equal(rupees(11906.8), "₹11,907");
+});
+
+test("cities with one price share a row, and split again when a price differs", () => {
+  const cities = ["CHENNAI", "BENGALURU", "MUMBAI", "COIMBATORE", "HYDERABAD"];
+  const bars = (prices: number[]) => buildBoardGroups(cities.map((city_code, i) => rate({ product_id: "bar_100g", city_code, latest_price: prices[i] })))[2].rows.slice(1);
+  const same = bars([12777, 12777, 12777, 12777, 12777]);
+  assert.equal(same.length, 1);
+  assert.match(same[0].note ?? "", /Chennai, Bengaluru, Mumbai, Coimbatore and Hyderabad/);
+  assert.equal(bars([12777, 12777, 12780, 12777, 12777]).length, 5);
+});
+
+test("the shared message has the rate for a gram and a sovereign", () => {
+  const text = shareText(11560, 11906.8, "23 December 2026");
+  assert.match(text, /23 December 2026: ₹11,560 per gram/);
+  assert.match(text, /₹92,480, or ₹95,254 with 3% GST/);
 });

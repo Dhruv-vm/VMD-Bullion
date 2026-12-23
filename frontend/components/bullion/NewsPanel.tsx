@@ -1,53 +1,25 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
-import { apiUrl } from "../../lib/api";
-import { poll } from "../../lib/poll";
-import { NewsStory, dayAndTime, headline, newsLean, newsSides, parseTime } from "../../lib/rate-board";
+import React, { useState } from "react";
+import { dayAndTime, headline, newsLean, newsSides, parseTime } from "../../lib/rate-board";
+import type { SiteData } from "../../lib/site";
 import { SectionTitle, focusRing } from "./Section";
 
-interface NewsSignal {
-  total_fresh_scanned: number;
-  representative_articles: NewsStory[];
-  last_collected_at: string | null;
-}
-
-const REFRESH_MS = 10 * 60_000;
 const SHOWN_AT_FIRST = 4;
 
 /** Headlines from the last 24 hours that could move gold, so the list is new every day. */
-export function NewsPanel() {
-  const [data, setData] = useState<{ signal: NewsSignal; loadedAt: number } | null>(null);
-  const [failed, setFailed] = useState(false);
+export function NewsPanel({ news, now }: { news: SiteData["news"]; now: number }) {
   const [showAll, setShowAll] = useState(false);
-
-  useEffect(
-    () =>
-      poll(async (signal) => {
-        try {
-          const res = await fetch(apiUrl("/api/news/live-signal?window_hours=24"), { cache: "no-store", signal });
-          if (!res.ok) throw new Error(String(res.status));
-          setData({ signal: (await res.json()) as NewsSignal, loadedAt: Date.now() });
-          setFailed(false);
-          return true;
-        } catch {
-          if (!signal.aborted) setFailed(true);
-          return false;
-        }
-      }, REFRESH_MS),
-    []
-  );
-
-  const sides = newsSides(data?.signal.representative_articles ?? []);
+  const sides = newsSides(news?.stories ?? []);
   const isEmpty = sides.every((s) => s.stories.length === 0);
   const hasMore = sides.some((s) => s.stories.length > SHOWN_AT_FIRST);
-  const collected = parseTime(data?.signal.last_collected_at);
+  const collected = parseTime(news?.collectedAt);
 
   return (
     <section aria-labelledby="news-title">
-      <SectionTitle id="news-title" note={data && !isEmpty ? newsLean(sides) : undefined}>Today&rsquo;s news that could move gold</SectionTitle>
-      {!data ? (
-        <p className="text-muted" role="status">{failed ? "The news isn’t ready yet. Trying again by itself." : "Loading news…"}</p>
+      <SectionTitle id="news-title" note={news && !isEmpty ? newsLean(sides) : undefined}>Today&rsquo;s news that could move gold</SectionTitle>
+      {!news ? (
+        <p className="text-muted" role="status">The news isn&rsquo;t ready yet. Trying again by itself.</p>
       ) : isEmpty ? (
         <p>No story in the last 24 hours points clearly up or down.</p>
       ) : (
@@ -71,7 +43,7 @@ export function NewsPanel() {
                       {headline(story)}
                     </a>
                     <p className="mt-1 text-sm text-muted">
-                      {story.source}, {dayAndTime(parseTime(story.published_at), data.loadedAt)}
+                      {story.source}, {dayAndTime(parseTime(story.published_at), now)}
                     </p>
                   </li>
                 ))}
@@ -90,10 +62,10 @@ export function NewsPanel() {
           {showAll ? "Show fewer" : "Show all"}
         </button>
       ) : null}
-      {data ? (
+      {news ? (
         <p className="mt-6 max-w-[75ch] text-sm text-muted">
-          Sorted by key phrases in the headline, so some will be on the wrong side. Checked {data.signal.total_fresh_scanned} headlines
-          {collected ? `, last collected ${dayAndTime(collected, data.loadedAt)}` : ""}.
+          Sorted by key phrases in the headline, so some will be on the wrong side. Checked {news.scanned} headlines
+          {collected ? `, last collected ${dayAndTime(collected, now)}` : ""}.
         </p>
       ) : null}
     </section>

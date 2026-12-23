@@ -93,6 +93,9 @@ BEARISH_FED_PATTERNS = [
     r"\byields? (?:surge|climb|spike|rise|jump)\b",
     r"\b(?:rising|higher|surging|climbing|jumping) (?:bond |treasury )?yields?\b",
     r"\bbond yields? tick higher\b",
+    r"\b(?:lifts?|lifting|boosts?|pushes? up) (?:bond |treasury |us )?yields?\b",
+    r"\bhigh(?:er)? yields?\b",
+    r"\b(?:fed )?rate (?:fears?|concerns?|worries)\b",
     r"\btreasury yields? (?:rise|surge|climb|jump)\b",
     r"\bhotter than expected cpi\b",
     r"\b\d+\s*(?:bps|bp|basis[- ]points?) (?:rate )?hikes?\b",
@@ -157,6 +160,8 @@ _FED_NAME_RE = re.compile(r"\b(?:fed|fomc|powell|federal reserve)\b")
 
 # Headline reports gold failing to follow the implied direction -> do not emit that direction.
 FAILED_RALLY_RE = re.compile(r"\bgold (?:fails?|struggles?|unable) to (?:rally|rise|gain|climb|hold gains|extend gains)\b|\bgold shrugs off\b")
+# A question reports nothing that has happened ("Can US inflation data ease rate hike fears?"), so it gets no direction.
+_SENTENCE_RE = re.compile(r"[^.;!?]*[.;!?]?")
 FAILED_DROP_RE = re.compile(r"\bgold (?:fails?|struggles?|unable) to (?:fall|drop|decline|extend losses)\b")
 
 BEARISH_DOLLAR_PATTERNS = [
@@ -391,6 +396,8 @@ def evaluate_gold_impact(
     else:
         age_display = f"{age_hours / 24.0:.1f}d ago"
 
+    # Directions come from what the headline states, not from what it asks
+    stated = " ".join(s for s in _SENTENCE_RE.findall(title.lower()) if not s.endswith("?")).strip()
     text = title.lower()
     general_tone = _normalize_general_tone(finbert_label)
     surprise = _detect_surprise(text)
@@ -425,6 +432,8 @@ def evaluate_gold_impact(
     bearish_signals: list[tuple[GoldMacroDriver, str, str, str]] = []
     neutral_driver: tuple[GoldMacroDriver, str, str] | None = None
     uncertain_driver: tuple[GoldMacroDriver, str, str] | None = None
+
+    text = stated
 
     # First check explicit negated Fed hike/cut phrases and mask them to prevent substring false positives (F-05)
     dovish_neg_matched, text_after_neg = _mask_patterns(DOVISH_NEGATED_HIKE_PATTERNS, text)

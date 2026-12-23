@@ -1,51 +1,8 @@
-"use client";
-
-import React, { useEffect, useState } from "react";
-import { apiUrl } from "../../lib/api";
-import { poll } from "../../lib/poll";
+import React from "react";
 import { dayAndTime, dayName, formatPrice, parseTime } from "../../lib/rate-board";
+import type { NextRate } from "../../lib/site";
 import { Change } from "./Change";
 import { SectionTitle } from "./Section";
-
-interface TestRecord {
-  tests: number;
-  average_error: number;
-  average_error_if_unchanged: number;
-  direction_right: number;
-  direction_tests: number;
-}
-
-interface NextRate {
-  status: "EXPERIMENTAL" | "COLLECTING" | "WORLD_PRICE_TOO_OLD";
-  training_rows: number;
-  required_rows: number;
-  current_rate: number | null;
-  world_price_at: string | null;
-  estimate: number | null;
-  likely_low: number | null;
-  likely_high: number | null;
-  all_tests: TestRecord | null;
-  recent_tests: TestRecord | null;
-  news_test: {
-    tests: number;
-    required_tests: number;
-    average_error_with_news: number;
-    average_error_without_news: number;
-  } | null;
-  uses_news: boolean;
-  /** How far the world price in rupees has moved since the current rate came out. */
-  world_change_pct: number | null;
-  days: Array<{
-    date: string;
-    rate: number;
-    change: number;
-    estimate: number | null;
-    news_up: number | null;
-    news_down: number | null;
-  }>;
-}
-
-const REFRESH_MS = 5 * 60_000;
 
 const formatRupees = (value: number) => `₹${formatPrice(value, 0)}`;
 
@@ -81,31 +38,7 @@ function LikelyRange({ low, high, estimate, current }: { low: number; high: numb
   );
 }
 
-export function NextRatePanel() {
-  const [data, setData] = useState<NextRate | null>(null);
-  const [loadedAt, setLoadedAt] = useState(0);
-  const [failed, setFailed] = useState(false);
-
-  useEffect(
-    () =>
-      poll(async (signal) => {
-        try {
-          const res = await fetch(apiUrl("/api/predictions/next-rate"), { cache: "no-store", signal });
-          if (!res.ok) throw new Error(String(res.status));
-          const json = (await res.json()) as NextRate;
-          setLoadedAt(Date.now());
-          // A backend started before the website was updated sends no days
-          setData({ ...json, days: json.days ?? [], world_change_pct: json.world_change_pct ?? null });
-          setFailed(false);
-          return true;
-        } catch {
-          if (!signal.aborted) setFailed(true);
-          return false;
-        }
-      }, REFRESH_MS),
-    []
-  );
-
+export function NextRatePanel({ data, now }: { data: NextRate | null; now: number }) {
   const accuracy = data?.all_tests;
   return (
     <section aria-labelledby="next-title">
@@ -116,14 +49,13 @@ export function NextRatePanel() {
         <div>
           {data ? null : (
             <p className="text-muted" role="status">
-              {failed ? "The estimate isn’t ready yet. Trying again by itself." : "Working out the estimate…"}
+              The estimate isn&rsquo;t ready yet. Trying again by itself.
             </p>
           )}
           {data?.status === "COLLECTING" ? <p>{data.training_rows} of the {data.required_rows} past rates it needs are ready.</p> : null}
           {data?.status === "WORLD_PRICE_TOO_OLD" ? (
             <p className="text-down">
-              No estimate right now: the last world gold price is from {dayAndTime(parseTime(data.world_price_at), loadedAt)}. Collect KJPL&rsquo;s
-              rates again to get one.
+              No estimate right now: the last world gold price is from {dayAndTime(parseTime(data.world_price_at), now)}. It comes back with the next price.
             </p>
           ) : null}
 
@@ -136,7 +68,7 @@ export function NextRatePanel() {
               <LikelyRange low={data.likely_low} high={data.likely_high} estimate={data.estimate} current={data.current_rate} />
               <p className="mt-6 max-w-[55ch] text-sm text-muted">
                 {data.world_change_pct !== null ? `${worldText(data.world_change_pct)} ` : ""}
-                Uses the world price from {dayAndTime(parseTime(data.world_price_at), loadedAt)}. Per gram, before GST.
+                Uses the world price from {dayAndTime(parseTime(data.world_price_at), now)}. Per gram, before GST.
               </p>
             </>
           ) : null}
@@ -161,7 +93,7 @@ export function NextRatePanel() {
               <tbody>
                 {data.days.map((day) => (
                   <tr key={day.date} className="border-b border-maroon/15">
-                    <th scope="row" className="whitespace-nowrap py-2.5 pr-1.5 font-medium sm:pr-3">{dayName(day.date, loadedAt)}</th>
+                    <th scope="row" className="whitespace-nowrap py-2.5 pr-1.5 font-medium sm:pr-3">{dayName(day.date, now)}</th>
                     <td className="py-2.5 pr-1.5 text-right font-bold sm:pr-3">{formatRupees(day.rate)}</td>
                     <td className="py-2.5 pr-1.5 text-right sm:pr-3"><Change amount={day.change} /></td>
                     <td className="py-2.5 text-right sm:pr-3">{day.estimate === null ? "–" : formatRupees(day.estimate)}</td>
@@ -182,11 +114,11 @@ export function NextRatePanel() {
           {formatRupees(Math.round(accuracy.average_error))} off on average. Guessing &ldquo;no change&rdquo; was{" "}
           {formatRupees(Math.round(accuracy.average_error_if_unchanged))} off. It got up or down right {accuracy.direction_right} times
           out of {accuracy.direction_tests}, and it learns from every new rate.{" "}
-          {!data.news_test
+          {data.news_tests === null
             ? null
             : data.uses_news
               ? "News is making it more accurate, so the estimate uses the news too."
-              : `News has not made it more accurate so far (${data.news_test.tests} rates tested), so the estimate does not use it yet.`}
+              : `News has not made it more accurate so far (${data.news_tests} rates tested), so the estimate does not use it yet.`}
         </p>
       ) : null}
     </section>

@@ -8,6 +8,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 ## [Unreleased] - PR C: one-page live rates
 
 ### Added
+- **One private API for the website** (`/api/site`, `/api/site/live`): the page is built on the server with everything in it, and the browser talks only to the website. Replies carry no supplier names, source links or internal ids. One shared copy serves all visitors, so more visitors don't mean more backend or database reads.
+- **Protection against copying**: the API needs a signed 12-hour pass that the page hands out, and a request from the site's own page; requests are limited per visitor and per address. AI bots and scraping tools are refused by name, robots.txt tells them so, and a hidden link blocks whatever ignores it. This raises the effort; it cannot make a public page impossible to copy.
+- **Visit counting** with Cloudflare Web Analytics, which sets no cookies. Off until `CF_ANALYTICS_TOKEN` is set.
+- **Footer** with the giant logo, whose bar drops in when it comes into view.
+- **Phone**: the gold bar hangs from the top of the screen and holds today's rate, a menu along the bottom, a WhatsApp share button, a home-screen app icon, and the five cities' bar prices in one row while they are the same.
+- **Animated logo** as the opening (once per visit) and as the loader while the server is still fetching.
+- `/api/bullion/live-rates`: the moving prices from memory, without a database read.
 - **New brand and page design**: the VMD Bullion logo, maroon and turmeric gold, and a "How much gold?" calculator on a gold bar that echoes the logo. The last seven rates as a line, and each live price placed between its low and high of the day.
 - A "Yesterday" column in the weight table, so the change can be checked by eye.
 - **Today's 22K rate, first on the page**: worked out for 1, 8 (one sovereign) and 10 grams, with silver for 1 gram and 1 kg, before and with 3% GST, and the change since the day before. Before the day's rate is out it says so instead of calling an old rate today's.
@@ -25,6 +32,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 - The news collector is on again (it was switched off by hand after 2026-11-12). The Cloudflare timer starts it at 9:15 am, 2:45 pm and 8:45 pm IST.
 
 ### Changed
+- News direction now comes from what a headline states, not what it asks, and "lift yields", "high yields" and "rate fears" count as pushing gold down. This changes 64 of 3,937 archived headlines.
+- The website no longer passes `/api/*` and `/health` through to the backend, which had left the portfolio, alerts and database status readable by anyone who could open the site.
 - GRT's rates no longer build up a history: only the current and previous price of each are stored. (The history table is append-only, so unneeded rows could never be deleted.)
 - The timer collects rates at 9:45, 10:15 and 10:45 am, 3:15 and 6:15 pm IST, whatever the earlier runs did. On 2026-12-23 MJDTA published at 10:09, after the 9:45 run, and the 10:15 backup skipped because that run had succeeded.
 - The estimate uses the live world price when the server is reading KJPL's feed.
