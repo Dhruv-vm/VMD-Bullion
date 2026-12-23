@@ -24,7 +24,7 @@
     "vinext": "^1.4.9"
   },
   "devDependencies": {
-    "@cloudflare/vite-plugin": "^1.72.3",
+    "@cloudflare/vite-plugin": "^2.2.0",
     "@tailwindcss/postcss": "^4",
     "@types/node": "^20",
     "@types/react": "^19",
