@@ -72,7 +72,8 @@ export function NextRatePanel() {
         if (!res.ok) throw new Error(`The server answered with error ${res.status}.`);
         const json = (await res.json()) as NextRate;
         setLoadedAt(Date.now());
-        setData(json);
+        // A backend started before the website was updated sends no days
+        setData({ ...json, days: json.days ?? [], world_change_pct: json.world_change_pct ?? null });
         setError(null);
       } catch (err: unknown) {
         if (!controller.signal.aborted) setError(err instanceof Error ? err.message : String(err));

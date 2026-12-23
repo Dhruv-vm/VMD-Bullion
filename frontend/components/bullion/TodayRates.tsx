@@ -57,7 +57,7 @@ export function TodayRates({ rates }: { rates: BoardRate[] }) {
       <h2 id="today-title" className={`px-4 py-2.5 text-lg font-bold sm:px-6 sm:text-xl ${band}`}>
         {isToday ? "Today’s gold rate in Chennai" : "Latest gold rate in Chennai"}
       </h2>
-      <div className="grid lg:grid-cols-[22rem_minmax(0,1fr)]">
+      <div className="grid lg:grid-cols-[19rem_minmax(0,1fr)]">
         <div className="border-b border-[#CFC8B8] px-4 py-5 sm:px-6 lg:border-b-0 lg:border-r">
           <p className="text-lg font-semibold">22K gold, 1 gram</p>
           <p className="mt-1 text-6xl font-bold tabular-nums">{rupees(gold.latest_price)}</p>
@@ -94,7 +94,7 @@ export function TodayRates({ rates }: { rates: BoardRate[] }) {
                 </tr>
                 {weightRows(rate, findRate(rates, `${id}_GST`), moved?.amount ?? null, weights).map((row) => (
                   <tr key={row.label} className="border-t border-[#DDD7C9]">
-                    <th scope="row" className="px-4 py-2.5 text-left font-medium sm:px-6">{row.label}</th>
+                    <th scope="row" className="px-4 py-2.5 text-left font-medium sm:whitespace-nowrap sm:px-6">{row.label}</th>
                     <td className="px-2 py-2.5 text-right font-bold sm:px-4">{rupees(row.price)}</td>
                     <td className="px-4 py-2.5 text-right sm:px-4">{row.withGst === null ? "–" : rupees(row.withGst)}</td>
                     <td className="hidden px-6 py-2.5 text-right sm:table-cell">{row.change === null ? "–" : <Change amount={row.change} />}</td>
