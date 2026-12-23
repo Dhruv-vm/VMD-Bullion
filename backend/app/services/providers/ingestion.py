@@ -92,6 +92,7 @@ class ProviderIngestionService:
                 observations=normalized_observations,
                 db=db,
                 enforced_provider_id=provider_id,
+                keep_history=adapter.keeps_history,
             )
 
             latency_ms = round((time.perf_counter() - start_time) * 1000, 2)

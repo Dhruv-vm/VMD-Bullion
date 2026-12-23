@@ -13,7 +13,6 @@ from sqlalchemy.orm import sessionmaker
 import app.db.session as db_session
 from app.db.base import Base
 from app.models.bullion import BullionLatestRate, BullionRateObservation
-from app.services.bullion_service import get_provider_history
 from app.services.kjpl.persistence import seed_bullion_metadata
 from app.services.providers.base import RawPayload
 from app.services.providers import ingestion as ingestion_module
@@ -103,7 +102,6 @@ def test_rates_are_stored_under_grt_and_unchanged_rates_stay_fresh(grt, session)
     assert (first.status, first.records_inserted_latest) == ("SUCCESS", 7)
     second = ProviderIngestionService.ingest_provider(grt, session, raw=_payload())
     assert (second.status, second.skipped_duplicates) == ("SUCCESS", 7)
-    assert len(session.execute(select(BullionRateObservation)).scalars().all()) == 7
 
     rows = session.execute(select(BullionLatestRate)).scalars().all()
     assert {r.provider_id for r in rows} == {"grt"}
@@ -117,6 +115,11 @@ def test_rates_are_stored_under_grt_and_unchanged_rates_stay_fresh(grt, session)
     checked = max(r.last_verified_at for r in rows).replace(tzinfo=timezone.utc)
     assert latest["GRT_GOLD_22K"].observed_at == checked
 
-    history = {i["canonical_product_id"]: i["metal"] for i in get_provider_history(provider_id="grt", db=session)["items"]}
-    assert history["GRT_SILVER"] == "SILVER"
-    assert history["GRT_PLATINUM"] == "PLATINUM"
+
+def test_only_the_current_and_previous_rate_are_kept(grt, session):
+    for price in ("11540", "11600", "11580"):
+        result = ProviderIngestionService.ingest_provider(grt, session, raw=_payload(PAGE.replace("11540", price)))
+        assert result.status == "SUCCESS"
+    row = session.execute(select(BullionLatestRate).where(BullionLatestRate.product_id == "GRT_GOLD_22K")).scalar_one()
+    assert (row.previous_price, row.latest_price) == (Decimal("11600"), Decimal("11580"))
+    assert session.execute(select(BullionRateObservation)).first() is None

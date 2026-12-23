@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { applyLiveUpdates, applySnapshot, buildBoardGroups, dayAndTime, dayRange, findMoves, grtRows, isLive, isOutOfDate, newestCheck, type BoardRate } from "./rate-board.ts";
+import { applyLiveUpdates, applySnapshot, buildBoardGroups, dayAndTime, dayRange, findMoves, grtRows, headline, isLive, isOutOfDate, newestCheck, newsSides, type BoardRate } from "./rate-board.ts";
 
 const rate = (over: Partial<BoardRate>): BoardRate => ({
   product_id: "KJPL_SPOT_GOLD_USD", city_code: "ALL_INDIA", latest_price: 3595.39, currency: "USD",
@@ -75,4 +75,21 @@ test("GRT rates come out in order and missing ones are left out", () => {
     { label: "Silver", price: 160 },
   ]);
   assert.deepEqual(grtRows([]), []);
+});
+
+test("news is split by direction, newest first, and unsafe links are dropped", () => {
+  const story = (title: string, directional_implication: string, hour: number, url = "https://example.com/a") => ({
+    title, directional_implication, url, source: "Mint", published_at: `2026-12-23T0${hour}:00:00Z`,
+  });
+  const [up, down] = newsSides([
+    story("old", "BULLISH", 1), story("new", "BULLISH", 5), story("falls", "BEARISH", 2),
+    story("unclear", "UNCERTAIN", 3), story("bad", "BULLISH", 6, "javascript:alert(1)"),
+  ]);
+  assert.deepEqual(up.stories.map((s) => s.title), ["new", "old"]);
+  assert.deepEqual(down.stories.map((s) => s.title), ["falls"]);
+});
+
+test("the paper's name is not shown twice", () => {
+  assert.equal(headline({ title: "Fed cuts rates - Mint", source: "Mint" }), "Fed cuts rates");
+  assert.equal(headline({ title: "Fed cuts rates - again", source: "Mint" }), "Fed cuts rates - again");
 });

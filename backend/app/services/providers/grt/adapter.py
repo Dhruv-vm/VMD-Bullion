@@ -124,6 +124,7 @@ class GRTAdapter(ProviderAdapter):
     """
 
     provider_id: str = "grt"
+    keeps_history: bool = False
     display_name: str = "GRT Jewellers"
     provider_type: str = "RETAILER"
     website_url: str = "https://www.grtjewels.com"

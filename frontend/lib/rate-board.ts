@@ -204,3 +204,35 @@ export function grtRows(rates: GrtRate[]): Array<{ label: string; price: number 
     return rate ? [{ label, price: rate.price_per_gram }] : [];
   });
 }
+
+export interface NewsStory {
+  title: string;
+  url: string;
+  source: string;
+  published_at: string;
+  directional_implication: string;
+}
+
+export interface NewsSide {
+  key: "BULLISH" | "BEARISH";
+  title: string;
+  stories: NewsStory[];
+}
+
+/** Stories that could move gold, newest first, split by direction. Unclear and mixed ones are left out. */
+export function newsSides(stories: NewsStory[]): NewsSide[] {
+  const side = (key: NewsSide["key"], title: string): NewsSide => ({
+    key,
+    title,
+    stories: stories
+      .filter((s) => s.directional_implication === key && /^https?:\/\//i.test(s.url))
+      .sort((a, b) => (parseTime(b.published_at) ?? 0) - (parseTime(a.published_at) ?? 0)),
+  });
+  return [side("BULLISH", "Could push gold up"), side("BEARISH", "Could push gold down")];
+}
+
+/** News feeds often repeat the paper's name at the end of the headline. */
+export function headline(story: Pick<NewsStory, "title" | "source">): string {
+  const ending = ` - ${story.source}`;
+  return story.title.endsWith(ending) ? story.title.slice(0, -ending.length) : story.title;
+}

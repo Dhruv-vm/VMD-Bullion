@@ -5,6 +5,7 @@ import { BullionDashboardPayload, fetchBullionDashboard, openBullionEventStream 
 import { BoardRate, applyLiveUpdates, applySnapshot } from "../lib/rate-board";
 import { GrtPanel } from "../components/bullion/GrtPanel";
 import { LiveRateBoard } from "../components/bullion/LiveRateBoard";
+import { NewsPanel } from "../components/bullion/NewsPanel";
 import { NextRatePanel } from "../components/bullion/NextRatePanel";
 
 export default function RatesPage() {
@@ -79,6 +80,7 @@ export default function RatesPage() {
             ) : null}
             <LiveRateBoard rates={rates} isConnected={!failed} aside={<GrtPanel />} />
             <NextRatePanel />
+            <NewsPanel />
           </>
         )}
       </main>

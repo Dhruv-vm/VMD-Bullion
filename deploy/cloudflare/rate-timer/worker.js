@@ -1,42 +1,43 @@
-// Starts the "KJPL Rate Collector" workflow on time. GitHub's own schedule often runs hours late.
+// Starts the rate and news collections on time. GitHub's own schedule often runs hours late.
 // Needs one secret, GITHUB_TOKEN: a fine-grained GitHub key for this repository with Actions: Read and write.
 
-const WORKFLOW = "https://api.github.com/repos/Dhruv-vm/VMD-Bullion/actions/workflows/kjpl-collector.yml";
+const WORKFLOWS = "https://api.github.com/repos/Dhruv-vm/VMD-Bullion/actions/workflows/";
 const BRANCH = "develop";
+const RATES = "kjpl-collector.yml";
+const NEWS = "news-collector.yml";
 
-// One trigger, "15,45 4,13 * * MON-SAT" in UTC. In India: 9:45 am and 6:45 pm, each with a backup 30 minutes later.
-
-function github(env, path, init = {}) {
-  return fetch(WORKFLOW + path, {
-    ...init,
-    headers: {
-      Authorization: `Bearer ${env.GITHUB_TOKEN}`,
-      Accept: "application/vnd.github+json",
-      "X-GitHub-Api-Version": "2022-11-28",
-      "User-Agent": "vmd-rate-timer",
-    },
-  });
-}
-
-/** True when a run started earlier in this same UTC hour has worked or is still going. */
-async function firstRunIsFine(env, now) {
-  const since = `${new Date(now).toISOString().slice(0, 13)}:00:00Z`;
-  const res = await github(env, `/runs?per_page=20&created=${encodeURIComponent(`>=${since}`)}`);
-  if (!res.ok) return false;
-  const { workflow_runs: runs = [] } = await res.json();
-  return runs.some((r) => r.status !== "completed" || r.conclusion === "success");
-}
+// UTC time -> workflow, with Indian time beside it. Every time here must match the trigger in wrangler.jsonc.
+// MJDTA usually publishes between 9:25 and 9:50 am but was as late as 10:09, and sometimes changes in the afternoon.
+const PLAN = {
+  "03:45": NEWS, // 9:15 am, so the news is in before the morning rate
+  "04:15": RATES, // 9:45 am
+  "04:45": RATES, // 10:15 am
+  "05:15": RATES, // 10:45 am
+  "09:15": NEWS, // 2:45 pm
+  "09:45": RATES, // 3:15 pm
+  "12:45": RATES, // 6:15 pm
+  "15:15": NEWS, // 8:45 pm
+};
 
 export default {
   async scheduled(event, env) {
-    if (!env.GITHUB_TOKEN) throw new Error("GITHUB_TOKEN is not set yet, so the collection was not started.");
-    const isBackup = new Date(event.scheduledTime).getUTCMinutes() >= 30;
-    if (isBackup && (await firstRunIsFine(env, event.scheduledTime))) {
-      console.log("The first collection is fine, so the backup was not needed.");
-      return;
-    }
-    const res = await github(env, "/dispatches", { method: "POST", body: JSON.stringify({ ref: BRANCH }) });
-    if (!res.ok) throw new Error(`GitHub refused to start the collection: ${res.status} ${(await res.text()).slice(0, 200)}`);
-    console.log("Collection started.");
+    const now = new Date(event.scheduledTime);
+    const workflow = PLAN[now.toISOString().slice(11, 16)];
+    // No rates are published on Sundays, but news still matters for Monday
+    if (!workflow || (workflow === RATES && now.getUTCDay() === 0)) return;
+    if (!env.GITHUB_TOKEN) throw new Error("GITHUB_TOKEN is not set yet, so nothing was started.");
+
+    const res = await fetch(`${WORKFLOWS}${workflow}/dispatches`, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${env.GITHUB_TOKEN}`,
+        Accept: "application/vnd.github+json",
+        "X-GitHub-Api-Version": "2022-11-28",
+        "User-Agent": "vmd-rate-timer",
+      },
+      body: JSON.stringify({ ref: BRANCH }),
+    });
+    if (!res.ok) throw new Error(`GitHub refused to start ${workflow}: ${res.status} ${(await res.text()).slice(0, 200)}`);
+    console.log(`Started ${workflow}.`);
   },
 };
