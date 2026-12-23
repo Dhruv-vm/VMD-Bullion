@@ -1,0 +1,78 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { applyLiveUpdates, applySnapshot, buildBoardGroups, dayAndTime, dayRange, findMoves, grtRows, isLive, isOutOfDate, newestCheck, type BoardRate } from "./rate-board.ts";
+
+const rate = (over: Partial<BoardRate>): BoardRate => ({
+  product_id: "KJPL_SPOT_GOLD_USD", city_code: "ALL_INDIA", latest_price: 3595.39, currency: "USD",
+  last_collected_at: "2026-12-22T16:30:56Z", ...over,
+});
+
+test("each city row gets its own rate and missing rates stay empty", () => {
+  const groups = buildBoardGroups([
+    rate({ product_id: "GOLD_100G_999", city_code: "MUMBAI", latest_price: 12780.95 }),
+    rate({ product_id: "GOLD_100G_999", city_code: "CHENNAI", latest_price: 12770 }),
+  ]);
+  const bars = groups.find((g) => g.key === "bars")!.rows;
+  assert.equal(bars.find((r) => r.key.endsWith("MUMBAI"))?.rate?.latest_price, 12780.95);
+  assert.equal(bars.find((r) => r.key.endsWith("CHENNAI"))?.rate?.latest_price, 12770);
+  assert.equal(bars.find((r) => r.key.endsWith("HYDERABAD"))?.rate, undefined);
+});
+
+test("a rate last collected weeks ago is out of date", () => {
+  const old = rate({ last_collected_at: "2026-11-28T14:11:10" });
+  const newest = newestCheck([old, rate({})]);
+  assert.equal(isOutOfDate(old, newest), true);
+  assert.equal(isOutOfDate(rate({}), newest), false);
+});
+
+test("only prices that changed flash, buying and selling separately", () => {
+  const before = [rate({ buy_price: 3589.41, latest_price: 3589.79 }), rate({ product_id: "KJPL_SPOT_USDINR", latest_price: 92.75 })];
+  const after = applyLiveUpdates(before, [
+    { city_code: "ALL_INDIA", product_id: "KJPL_SPOT_GOLD_USD", buy_price: 3589.42, latest_price: 3589.71, last_collected_at: "2026-12-22T18:28:49Z" },
+  ]);
+  assert.deepEqual(findMoves(before, after), { "ALL_INDIA/KJPL_SPOT_GOLD_USD": { buy: "up", sell: "down" } });
+  assert.deepEqual(findMoves(after, after), {});
+  assert.deepEqual(findMoves([], after), {}); // first load is not a change
+});
+
+test("an older price never replaces a newer one", () => {
+  const live = rate({ latest_price: 3590.44, last_collected_at: "2026-12-22T18:28:59Z" });
+  const old = rate({ latest_price: 3595.39 });
+  assert.equal(applySnapshot([live], [old])[0].latest_price, 3590.44);
+  assert.equal(applyLiveUpdates([live], [old])[0].latest_price, 3590.44);
+});
+
+test("a live bar price stretches the day's own high and low", () => {
+  const [bar] = applyLiveUpdates(
+    [rate({ day_high: 12822.2, day_low: 12739.1, day_checks: 7 })],
+    [rate({ latest_price: 12700, last_collected_at: "2026-12-22T18:28:59Z" })],
+  );
+  assert.deepEqual([bar.day_high, bar.day_low], [12822.2, 12700]);
+});
+
+test("live means read in the last 30 seconds", () => {
+  const now = Date.parse("2026-12-22T18:29:00Z");
+  assert.equal(isLive(now - 6000, now), true);
+  assert.equal(isLive(now - 60000, now), false);
+  assert.equal(isLive(null, now), false);
+});
+
+test("high and low need at least two checks", () => {
+  assert.equal(dayRange(rate({ day_high: 3595.39, day_low: 3595.39, day_checks: 1 }), 2), null);
+  assert.deepEqual(dayRange(rate({ day_high: 3610.78, day_low: 3594.56, day_checks: 7 }), 2), { high: "3,610.78", low: "3,594.56" });
+});
+
+test("times are in Indian time and name the day when it is not today", () => {
+  const now = Date.parse("2026-12-22T16:40:00Z");
+  assert.equal(dayAndTime(Date.parse("2026-12-22T16:30:00Z"), now), "10:00 pm today");
+  assert.equal(dayAndTime(Date.parse("2026-11-28T14:11:00Z"), now), "7:41 pm, 28 Nov");
+});
+
+test("GRT rates come out in order and missing ones are left out", () => {
+  const seen = (canonical_product_id: string, price_per_gram: number) => ({ canonical_product_id, price_per_gram, observed_at: "2026-12-22T16:34:57Z" });
+  assert.deepEqual(grtRows([seen("GRT_SILVER", 160), seen("GRT_GOLD_22K", 11540), seen("OTHER", 1)]), [
+    { label: "Gold 22K", price: 11540 },
+    { label: "Silver", price: 160 },
+  ]);
+  assert.deepEqual(grtRows([]), []);
+});

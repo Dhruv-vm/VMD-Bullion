@@ -56,7 +56,12 @@ class ProviderHealthTracker:
         publication_time: Optional[datetime] = None,
         latency_ms: Optional[float] = None,
         records_collected: int = 0,
+        collected_at: Optional[datetime] = None,
     ) -> None:
+        """
+        collected_at: when the data was really collected. Pass it when re-reading stored rates,
+        so that a database read never makes old data look newly collected.
+        """
         now = datetime.now(timezone.utc)
         with self._lock:
             info = self._health_store.get(provider_id)
@@ -64,7 +69,7 @@ class ProviderHealthTracker:
                 return
 
             old_status = info.status
-            info.last_successful_collection = now
+            info.last_successful_collection = collected_at or now
             if publication_time:
                 info.last_source_publication = publication_time
                 info.has_source_timestamp = True

@@ -26,7 +26,7 @@ from app.services.data_service import (
     get_market_trading_status,
     TROY_OUNCE_GRAMS,
 )
-from app.services.kjpl.live_rate_service import live_city_cache, is_non_persistent_city_feed
+from app.services.kjpl.live_rate_service import apply_live_updates, live_city_cache, is_non_persistent_city_feed
 
 IST = ZoneInfo("Asia/Kolkata")
 logger = logging.getLogger(__name__)
@@ -1015,6 +1015,39 @@ def get_collector_runs_history(limit: int = 50, db: Session | None = None) -> li
             db.close()
 
 
+def add_todays_range(rates: list[dict[str, Any]], db: Session, provider_id: str = "kjpl") -> None:
+    """
+    Add the highest and lowest price of today's (IST) own checks to each rate, in place.
+    KJPL's own high and low are not stored, so these cover only the moments a rate was collected.
+    """
+    day_start = datetime.now(IST).replace(hour=0, minute=0, second=0, microsecond=0).astimezone(timezone.utc)
+    try:
+        rows = db.execute(
+            select(
+                BullionRateObservation.city_code,
+                BullionRateObservation.product_id,
+                func.max(BullionRateObservation.price),
+                func.min(BullionRateObservation.price),
+                func.count(),
+            )
+            .where(
+                BullionRateObservation.provider_id == provider_id,
+                BullionRateObservation.validation_status == "VALID",
+                BullionRateObservation.observed_at >= day_start,
+            )
+            .group_by(BullionRateObservation.city_code, BullionRateObservation.product_id)
+        ).all()
+    except Exception as exc:
+        db.rollback()
+        logger.warning("Today's high and low could not be read: %s", exc)
+        return
+    ranges = {(city, product): (high, low, checks) for city, product, high, low, checks in rows}
+    for rate in rates:
+        found = ranges.get((rate["city_code"], rate["product_id"]))
+        if found:
+            rate["day_high"], rate["day_low"], rate["day_checks"] = float(found[0]), float(found[1]), int(found[2])
+
+
 def get_bullion_dashboard(
     city_code: str = "CHENNAI",
     history_limit: int = 30,
@@ -1029,7 +1062,10 @@ def get_bullion_dashboard(
         own = True
     try:
         cities = get_all_cities(db=db)
-        all_rates = get_latest_city_rates(db=db)
+        # These screens are KJPL's; other sources have their own tab
+        all_rates = get_latest_city_rates(provider_id="kjpl", db=db)
+        add_todays_range(all_rates, db)
+        apply_live_updates(all_rates)
         summary = get_bullion_summary(all_rates=all_rates, db=db)
         comparison = get_city_comparison(all_rates=all_rates, db=db)
         monitor = get_data_monitor_status(all_rates=all_rates, db=db)
@@ -1067,7 +1103,7 @@ def get_provider_history(
         own = True
 
     try:
-        from app.services.providers.normalizer import map_kjpl_product_to_axes, normalize_purity
+        from app.services.providers.normalizer import map_stored_product_to_axes
         from app.services.providers.base import NormalizedObservation
 
         stmt = select(BullionRateObservation).order_by(desc(BullionRateObservation.observed_at))
@@ -1158,7 +1194,7 @@ def get_provider_history(
             )
 
             metal, purity_class, fineness, unit_basis, rate_type_class, gst_status, city_scope = (
-                map_kjpl_product_to_axes(canonical_pid, obs.rate_type, obs.city_code)
+                map_stored_product_to_axes(canonical_pid, obs.rate_type, obs.city_code)
             )
 
             comp_hash = NormalizedObservation.compute_comparability_hash(

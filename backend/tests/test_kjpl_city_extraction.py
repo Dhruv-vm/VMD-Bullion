@@ -151,7 +151,8 @@ def test_seed_bullion_metadata_is_idempotent(isolated_session):
 
 def test_persistence_unchanged_price_detection_and_quarantine(isolated_session, tmp_path: Path):
     html = SAMPLE_FIXTURE.read_text(encoding="utf-8")
-    payload = parse_kjpl_all_city_rates(html)
+    # Fixed time: just after midnight the fixture's clock would be in the future and be quarantined
+    payload = parse_kjpl_all_city_rates(html, reference_time=datetime(2026, 11, 12, 10, 0, tzinfo=timezone.utc))
     tmp_csv = tmp_path / "city_rates.csv"
 
     res1 = persist_parsed_payload(payload, session=isolated_session, mirror_csv=True, csv_path=tmp_csv)

@@ -174,19 +174,21 @@ async def _bullion_sse_generator(request: Request) -> AsyncIterator[str]:
     Stream genuine database, multi-provider health, discrepancy incidents,
     and in-memory city cache state changes over SSE without synthetic ticks.
     Emits:
-    - 'snapshot': full consolidated dashboard payload (backward-compatible)
+    - 'snapshot': full consolidated dashboard payload, on connecting and when saved rates change
+    - 'live_rates': the latest in-memory KJPL prices, after each read of KJPL's live file (no database use)
     - 'provider_rates': current normalized rates across active providers
     - 'provider_health': provider telemetry and state transitions
     - 'provider_discrepancy': cross-provider spread anomalies and incident resolutions
     - 'heartbeat': periodic connection keep-alive
     """
-    from app.services.kjpl.live_rate_service import live_city_cache
+    from app.services.kjpl.live_rate_service import get_live_updates, get_live_version
     from app.services.providers.health import health_tracker
     from app.services.providers.discrepancy import discrepancy_engine
     from app.services.providers.registry import registry
     from app.services.providers.comparison import RateComparisonEngine
 
     last_watermark: str | None = None
+    last_live_version: tuple[int, int] | None = None
     last_health_version: int = -1
     last_discrepancy_version: int = -1
     last_heartbeat = datetime.now(timezone.utc)
@@ -195,22 +197,23 @@ async def _bullion_sse_generator(request: Request) -> AsyncIterator[str]:
 
     while not await request.is_disconnected():
         try:
-            cache_wm = live_city_cache.get_watermark()
+            live_version = get_live_version()
             now_loop = asyncio.get_running_loop().time()
 
-            # Check persistent database watermark periodically without spamming the DB on every 3s tick
-            if last_watermark is None or (now_loop - last_db_check) >= 15.0:
+            # Check persistent database watermark periodically without spamming the DB on every tick
+            check_db = last_watermark is None or (now_loop - last_db_check) >= 15.0
+            if check_db:
                 with db_session.SessionLocal() as db:
                     max_collected = db.execute(select(func.max(BullionLatestRate.last_collected_at))).scalar_one_or_none()
                     max_verified = db.execute(select(func.max(BullionLatestRate.last_verified_at))).scalar_one_or_none()
                     db_wm = f"{max_collected.isoformat() if max_collected else 'none'}|{max_verified.isoformat() if max_verified else 'none'}"
                 last_db_check = now_loop
 
-            wm = f"{db_wm}|{cache_wm}"
-            if wm != last_watermark:
+            if db_wm != last_watermark:
                 with db_session.SessionLocal() as db:
                     payload = get_bullion_dashboard(db=db)
-                last_watermark = wm
+                last_watermark = db_wm
+                last_live_version = live_version
                 # 1. Backward-compatible dashboard snapshot
                 yield f"event: snapshot\ndata: {json.dumps(payload)}\n\n"
 
@@ -222,6 +225,10 @@ async def _bullion_sse_generator(request: Request) -> AsyncIterator[str]:
                 except Exception as p_exc:
                     pass
 
+            if live_version != last_live_version:
+                last_live_version = live_version
+                yield f"event: live_rates\ndata: {json.dumps(get_live_updates())}\n\n"
+
             # 3. Provider Health Telemetry fan-out
             current_health_ver = health_tracker.get_version()
             if current_health_ver != last_health_version:
@@ -230,19 +237,20 @@ async def _bullion_sse_generator(request: Request) -> AsyncIterator[str]:
                 last_health_version = current_health_ver
                 yield f"event: provider_health\ndata: {json.dumps(health_payload)}\n\n"
 
-            # 4. Provider Discrepancy & Anomaly fan-out
-            try:
-                norm_obs = registry.get_all_normalized_rates()
-                p_health_map = {pid: info.status for pid, info in health_tracker.get_all_health().items()}
-                discrepancy_engine.evaluate_observations(norm_obs, p_health_map)
-                current_disc_ver = discrepancy_engine.get_version()
+            # 4. Provider Discrepancy & Anomaly fan-out (reads the database, so only when it was just checked)
+            if check_db:
+                try:
+                    norm_obs = registry.get_all_normalized_rates()
+                    p_health_map = {pid: info.status for pid, info in health_tracker.get_all_health().items()}
+                    discrepancy_engine.evaluate_observations(norm_obs, p_health_map)
+                    current_disc_ver = discrepancy_engine.get_version()
 
-                if current_disc_ver != last_discrepancy_version or last_discrepancy_version == -1:
-                    disc_summary = discrepancy_engine.get_summary().model_dump(mode="json")
-                    last_discrepancy_version = current_disc_ver
-                    yield f"event: provider_discrepancy\ndata: {json.dumps(disc_summary)}\n\n"
-            except Exception as d_exc:
-                pass
+                    if current_disc_ver != last_discrepancy_version or last_discrepancy_version == -1:
+                        disc_summary = discrepancy_engine.get_summary().model_dump(mode="json")
+                        last_discrepancy_version = current_disc_ver
+                        yield f"event: provider_discrepancy\ndata: {json.dumps(disc_summary)}\n\n"
+                except Exception as d_exc:
+                    pass
 
         except Exception as exc:
             yield f"event: status\ndata: {json.dumps({'status': 'DEGRADED', 'error': str(exc)})}\n\n"
@@ -252,7 +260,7 @@ async def _bullion_sse_generator(request: Request) -> AsyncIterator[str]:
             last_heartbeat = now
             yield f"event: heartbeat\ndata: {json.dumps({'ts': now.isoformat()})}\n\n"
 
-        await asyncio.sleep(3.0)
+        await asyncio.sleep(1.0)
 
 
 @router.get("/stream")
@@ -262,7 +270,8 @@ async def stream_bullion_updates(request: Request):
         _bullion_sse_generator(request),
         media_type="text/event-stream",
         headers={
-            "Cache-Control": "no-cache",
+            # no-transform stops the website's proxy compressing the stream, which would hold every update back
+            "Cache-Control": "no-cache, no-transform",
             "Connection": "keep-alive",
             "X-Accel-Buffering": "no",
         },

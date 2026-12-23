@@ -5,6 +5,31 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ---
 
+## [Unreleased] - PR C: one-page live rates
+
+### Added
+- **One-page live rates website**: buying, selling and today's high and low in one board, with the MJDTA rate, London fixes and world clocks beside it. A price flashes green or red when it changes.
+- **Live prices for every row** while the backend runs: world market, contract and 1 kg bar prices are now kept in memory from the live file it already read every 5 seconds for the city prices, and sent to open pages as `live_rates` events. Nothing extra is requested from KJPL or written to the database.
+- GRT Jewellers' rates beside the board, shown once some are stored.
+- **GRT Jewellers rates** (`scripts/collect_grt_rates.py`): seven rates read from one page request per run, stored under GRT's own product ids. Off unless `GRT_ENABLED=true`. GRT's website terms (e) prohibit automated collection without permission; on 2026-12-22 the project owner said he had asked GRT. Keep its written reply on file.
+- **Next 22K rate estimate** (experimental, `/api/predictions/next-rate`): one-input ridge regression on the gap between the MJDTA rate and the world gold price, refitted on each request, shown with its walk-forward record. Separate from `EXPERIMENT_PROTOCOL_V1` and its ledger.
+- `age_display` on `/api/bullion/provider-rates` and `/api/bullion/provider-comparison` quotes.
+
+### Removed
+- All ten tabs and the dark terminal theme. Overview, India bullion, rate sources and global markets repeated the board. News had collected once, and the vault and alerts were empty. The MJDTA shadow forecast, history, data monitor and settings screens went too. Their APIs, stored data and scheduled jobs are unchanged.
+
+### Fixed
+- KJPL's gold and silver contracts stopped being collected on 2026-11-28, when KJPL renamed them to GOLDFEB and SILVERMAR. Any contract month is now accepted, and the one expiring soonest is kept.
+- Live updates never reached the browser: the website's proxy compressed the event stream and held it back. Pages only had the 5-second refresh.
+- The event stream rebuilt the whole dashboard from the database every 5 seconds for each open page. It now does so only when saved rates change.
+- MJDTA silver, the 1 kg gold bar, 1 kg silver, KJPL spot, USD/INR and contract prices were labelled as gold with unknown purity in the provider API.
+- Every provider quote was reported as `FRESH` whatever its age. Freshness now uses the same rules as the main dashboard.
+- Re-reading stored rates no longer counts as a new collection in provider health.
+- Sources with no publication time are never shown as live.
+- Retired product ids are left out of provider quotes.
+
+---
+
 ## [2.3.0-develop] - 2026-10-29
 
 ### Added

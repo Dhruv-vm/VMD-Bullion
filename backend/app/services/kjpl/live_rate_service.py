@@ -271,10 +271,106 @@ class CityLiveRateCache:
 live_city_cache = CityLiveRateCache(ttl_seconds=30.0)
 
 
+class LiveQuoteCache:
+    """
+    KJPL's other live prices (world market, contracts, 1 kg bar), held in memory only.
+    Saved rates are untouched: these are shown in their place while they are newer.
+    """
+
+    def __init__(self) -> None:
+        self._quotes: dict[tuple[str, str], dict[str, Any]] = {}
+        self._version = 0
+        self._lock = threading.Lock()
+
+    def update(self, rates: list[Any], *, published_at: datetime | None, observed_at: datetime) -> int:
+        stored = 0
+        with self._lock:
+            for r in rates:
+                if r.validation_status != "VALID" or r.price is None or r.price <= 0:
+                    continue
+                quote: dict[str, Any] = {
+                    "city_code": r.city_code,
+                    "product_id": r.product_id,
+                    "latest_price": float(r.price),
+                    "buy_price": float(r.buy_price) if r.buy_price is not None else None,
+                    "source_published_at": published_at.isoformat() if published_at else None,
+                    "observed_at": observed_at.isoformat(),
+                    "last_collected_at": observed_at.isoformat(),
+                    "last_verified_at": observed_at.isoformat(),
+                    "rate_type": r.rate_type,
+                }
+                if r.currency == "INR" and r.normalized_price_per_gram is not None:
+                    quote["per_gram_price"] = float(r.normalized_price_per_gram)
+                if r.high_price and r.low_price:
+                    quote["day_high"], quote["day_low"] = float(r.high_price), float(r.low_price)
+                self._quotes[(r.city_code, r.product_id)] = quote
+                stored += 1
+            if stored:
+                self._version += 1
+        return stored
+
+    def get_all(self) -> list[dict[str, Any]]:
+        with self._lock:
+            quotes = list(self._quotes.values())
+        return [
+            {**_recompute_freshness_dict(q), "source_updated_time": _format_pub_time_ist(datetime.fromisoformat(q["source_published_at"]) if q["source_published_at"] else None)}
+            for q in quotes
+        ]
+
+    def get_version(self) -> int:
+        with self._lock:
+            return self._version
+
+    def clear(self) -> None:
+        with self._lock:
+            self._quotes.clear()
+            self._version += 1
+
+
+live_quote_cache = LiveQuoteCache()
+
+_LIVE_FIELDS = (
+    "city_code", "product_id", "latest_price", "buy_price", "per_gram_price", "day_high", "day_low", "freshness",
+    "age_hours", "age_seconds", "age_display", "source_published_at", "source_updated_time", "observed_at",
+    "last_collected_at", "last_verified_at",
+)
+
+
+def get_live_updates() -> list[dict[str, Any]]:
+    """Every live price held in memory, cut down to the fields that change."""
+    quotes = live_city_cache.get_all_rates() + live_quote_cache.get_all()
+    return [{k: q[k] for k in _LIVE_FIELDS if k in q} for q in quotes]
+
+
+def get_live_version() -> tuple[int, int]:
+    return live_city_cache.get_version(), live_quote_cache.get_version()
+
+
+def apply_live_updates(rates: list[dict[str, Any]]) -> None:
+    """Replace saved prices with live ones where the live one is newer, in place."""
+    live = {(q["city_code"], q["product_id"]): q for q in get_live_updates()}
+    for rate in rates:
+        quote = live.get((rate["city_code"], rate["product_id"]))
+        if not quote:
+            continue
+        saved_at = rate.get("last_collected_at")
+        if saved_at:
+            saved = datetime.fromisoformat(saved_at)
+            saved = saved.replace(tzinfo=timezone.utc) if saved.tzinfo is None else saved
+            if saved > datetime.fromisoformat(quote["last_collected_at"]):
+                continue
+        rate.update(quote)
+        if "day_high" not in quote and "day_high" in rate:
+            # KJPL gives no high or low for bars, so stretch the range of our own checks
+            rate["day_high"] = max(rate["day_high"], rate["latest_price"])
+            rate["day_low"] = min(rate["day_low"], rate["latest_price"])
+
+
 class CityLiveCollector:
     """
     Asynchronous background live collector owned by the FastAPI application process.
-    Continuously polls the five KJPL city live feeds and updates live_city_cache in memory.
+    Continuously polls KJPL's live file and updates live_city_cache (five cities) and live_quote_cache
+    (everything else in the file) in memory.
 
     Guarantees:
     - Single collection loop per API instance.
@@ -292,12 +388,14 @@ class CityLiveCollector:
         self,
         *,
         cache: CityLiveRateCache | None = None,
+        quotes: LiveQuoteCache | None = None,
         poll_interval_sec: float | None = None,
         rpanel_refresh_sec: float | None = None,
         fetch_txt_fn: Callable[[], str] | None = None,
         fetch_rpanel_fn: Callable[[], dict[str, Any] | None] | None = None,
     ):
         self.cache = cache or live_city_cache
+        self.quotes = quotes or live_quote_cache
         self.poll_interval_sec = (
             poll_interval_sec
             if poll_interval_sec is not None
@@ -370,6 +468,7 @@ class CityLiveCollector:
         )
 
         updated_count = 0
+        other_rates = []
         raw_src_time = (payload.source_updated_time or "")[:64] or None
         source_pub_utc = (
             payload.source_updated_at.astimezone(timezone.utc)
@@ -389,6 +488,7 @@ class CityLiveCollector:
 
         for r in payload.city_rates:
             if not is_non_persistent_city_feed(r.source_product_id, r.city_code, r.product_id):
+                other_rates.append(r)
                 continue
             if r.price is None or r.price <= 0:
                 continue
@@ -416,6 +516,7 @@ class CityLiveCollector:
             if ok:
                 updated_count += 1
 
+        self.quotes.update(other_rates, published_at=source_pub_utc, observed_at=now_utc)
         self.cache.mark_fetched()
         self._poll_count += 1
         return updated_count

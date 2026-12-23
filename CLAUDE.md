@@ -122,7 +122,7 @@ GoldSense-AI/
 │   ├── app/
 │   │   ├── layout.tsx              # Terminal root layout with dark theme & monospace font
 │   │   ├── globals.css             # Bloomberg amber (#f59e0b), emerald (#10b981), terminal styling
-│   │   └── page.tsx                # Terminal UI: SSE live stream, 5-city ticker, parity, vault, monitor
+│   │   └── page.tsx                # The one page: loads rates, follows the SSE live stream
 │   └── components/bullion/
 │       └── KjplLiveDeskPanel.tsx   # KJPL Live Terminal Type 1/2 & LBMA USD Desk
 ├── scripts/
@@ -146,7 +146,7 @@ When altering or extending VMD Bullion, follow these specific guidelines:
 
 ### What You CAN Alter & Improve:
 1. **Frontend Modularization**:
-   - `frontend/app/page.tsx` is currently a comprehensive single-file terminal. You may split it into modular subcomponents in `frontend/components/bullion/` (`TickerTape.tsx`, `BullionDesk.tsx`, `CityMatrix.tsx`, `ImportParityDesk.tsx`, `VaultManager.tsx`, `DataMonitor.tsx`) for cleaner maintainability.
+   - The website is one page with no tabs. Its panels are in `frontend/components/bullion/`. The news, portfolio, alerts, history and data monitor APIs still exist but have no screen.
 2. **Institutional Analytics**:
    - Add MCX vs Spot basis spread tracking (`KJPL Cash - MCX Near Month`).
    - Add city spread heatmaps (e.g. Chennai vs Mumbai arbitrage spread in INR/10g).
@@ -180,5 +180,4 @@ When ready to connect the live **₹0/month stack** (superseding Supabase + Rend
 - `backend/ml/data/processed/evaluation_report.json`: **42 / 50 usable ML events** (`INSUFFICIENT_DATA_FOR_SUPERVISED_TRAINING`, 8 more unique trading events needed before enabling ML inference)
 
 ### Architecture Focus
-- Modularize remaining oversized UI tabs out of `frontend/app/page.tsx` alongside `KjplLiveDeskPanel.tsx`.
 - Wire live `NEON_DATABASE_URL`, Oracle VM, and Vercel Hobby endpoints once infrastructure credentials are provisioned.

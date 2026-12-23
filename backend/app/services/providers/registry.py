@@ -66,12 +66,12 @@ class ProviderRegistry:
             health = adapter.get_health()
 
             # Determine cities and products
-            if adapter.is_available:
+            if adapter.provider_id.lower() == "grt":
+                cities = ["CHENNAI"]  # GRT publishes one rate with no city
+                prod_count = 7 if adapter.is_available else 0
+            elif adapter.is_available:
                 cities = ["CHENNAI", "BENGALURU", "MUMBAI", "COIMBATORE", "HYDERABAD", "ALL_INDIA"]
                 prod_count = 7
-            elif adapter.provider_id.lower() == "grt":
-                cities = ["CHENNAI"]  # Verified single-city scope for GRT retail rate board
-                prod_count = 0
             else:
                 cities = ["CHENNAI"]
                 prod_count = 0

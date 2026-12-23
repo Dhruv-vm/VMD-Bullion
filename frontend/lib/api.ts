@@ -4,6 +4,8 @@
  * or Next.js rewrite proxy (/api/*) in local development.
  */
 
+import type { LiveUpdate } from "./rate-board";
+
 export function getApiBaseUrl(): string {
   const raw = process.env.NEXT_PUBLIC_API_BASE_URL || "";
   return raw.replace(/\/+$/, "");
@@ -34,7 +36,8 @@ export async function fetchBullionDashboard(
 
 export function openBullionEventStream(
   onSnapshot: (data: BullionDashboardPayload) => void,
-  onStatus: (status: { connected: boolean; degraded?: boolean; message?: string }) => void
+  onStatus: (status: { connected: boolean; degraded?: boolean; message?: string }) => void,
+  onLiveRates?: (updates: LiveUpdate[]) => void
 ): () => void {
   if (typeof window === "undefined" || typeof EventSource === "undefined") {
     return () => {};
@@ -66,6 +69,16 @@ export function openBullionEventStream(
           const parsed = JSON.parse(ev.data);
           onSnapshot(parsed);
           onStatus({ connected: true, degraded: false });
+        } catch {
+          // Ignore malformed frame
+        }
+      });
+
+      es.addEventListener("live_rates", (ev: MessageEvent) => {
+        if (closed) return;
+        lastActivity = Date.now();
+        try {
+          onLiveRates?.(JSON.parse(ev.data) as LiveUpdate[]);
         } catch {
           // Ignore malformed frame
         }

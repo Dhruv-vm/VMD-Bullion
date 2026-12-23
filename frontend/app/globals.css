@@ -1,48 +1,15 @@
 @import "tailwindcss";
 
-:root {
-  --background: #080B0F;
-  --foreground: #E5EAF0;
-  --panel: #111820;
-  --panel-border: #25313D;
-  --gold-accent: #D6A84F;
-  --silver-accent: #B8C1CA;
-  --positive: #19B47A;
-  --negative: #E05A5A;
+@theme inline {
+  --font-sans: var(--font-geist-sans);
 }
 
-@theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --color-panel: var(--panel);
-  --color-panel-border: var(--panel-border);
-  --color-gold: var(--gold-accent);
-  --color-silver: var(--silver-accent);
-  --color-positive: var(--positive);
-  --color-negative: var(--negative);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+:root {
+  color-scheme: light;
 }
 
 body {
-  background: #080B0F;
-  color: #E5EAF0;
+  background: #e4e1d9;
+  color: #1b1812;
   font-family: var(--font-sans), -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-  overflow-x: hidden;
-}
-
-/* Custom scrollbars for Bloomberg terminal density */
-::-webkit-scrollbar {
-  width: 6px;
-  height: 6px;
-}
-::-webkit-scrollbar-track {
-  background: #0D1218;
-}
-::-webkit-scrollbar-thumb {
-  background: #25313D;
-  border-radius: 3px;
-}
-::-webkit-scrollbar-thumb:hover {
-  background: #3B4B5A;
 }

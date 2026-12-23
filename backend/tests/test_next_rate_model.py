@@ -1,0 +1,80 @@
+"""The experimental next-rate estimate must not look ahead, and must say so when it cannot estimate."""
+from __future__ import annotations
+
+import math
+from datetime import datetime, timedelta, timezone
+
+import numpy as np
+import pytest
+
+from app.services.prediction import next_rate_model as model
+
+START = datetime(2026, 1, 5, 4, 0, tzinfo=timezone.utc)
+NOW_AFTER_LAST = timedelta(hours=12)
+
+
+def _market(days: int, seed: int = 1):
+    """A daily rate that follows the world price seen the evening before."""
+    rng = np.random.default_rng(seed)
+    world = 11000 * np.exp(np.cumsum(rng.normal(0, 0.01, days + 1)))
+    rates = [(START + timedelta(days=i), float(world[i] * 1.07)) for i in range(days)]
+    prices = [(START + timedelta(days=i, hours=-12), float(world[i])) for i in range(days + 1)]
+    return rates, prices
+
+
+@pytest.fixture
+def patched(monkeypatch):
+    def apply(rates, prices):
+        monkeypatch.setattr(model, "load_rates", lambda db: rates)
+        monkeypatch.setattr(model, "load_world_price", lambda db: prices)
+    return apply
+
+
+def test_no_estimate_below_the_minimum_history(patched):
+    rates, prices = _market(40)
+    patched(rates, prices)
+    result = model.estimate_next_rate(None, now=rates[-1][0] + NOW_AFTER_LAST)
+    assert result["status"] == "COLLECTING"
+    assert result["estimate"] is None
+
+
+def test_it_beats_no_change_when_the_link_is_real(patched):
+    rates, prices = _market(80)
+    patched(rates, prices)
+    result = model.estimate_next_rate(None, now=rates[-1][0] + NOW_AFTER_LAST)
+    assert result["status"] == "EXPERIMENTAL"
+    assert result["all_tests"]["average_error"] < result["all_tests"]["average_error_if_unchanged"]
+    assert result["likely_low"] < result["estimate"] < result["likely_high"]
+
+
+def test_later_data_never_changes_an_earlier_row():
+    rates, prices = _market(80)
+    early, _ = model.build_rows(rates[:60], prices[:61], rates[59][0])
+    full, _ = model.build_rows(rates, prices, rates[-1][0])
+    assert full[: len(early)] == early
+
+
+def test_a_price_after_the_cutoff_is_not_used():
+    rates, prices = _market(20)
+    cutoff = rates[10][0] - model.CUTOFF_BEFORE_NEXT_RATE
+    late = sorted(prices + [(cutoff + timedelta(minutes=1), 99999.0)])
+    before, _ = model.build_rows(rates[:11], prices, rates[10][0])
+    after, _ = model.build_rows(rates[:11], late, rates[10][0])
+    assert before == after
+
+
+def test_an_old_world_price_gives_no_estimate(patched):
+    rates, prices = _market(80)
+    patched(rates, prices)
+    result = model.estimate_next_rate(None, now=rates[-1][0] + timedelta(days=5))
+    assert result["status"] == "WORLD_PRICE_TOO_OLD"
+    assert result["estimate"] is None
+
+
+def test_long_breaks_between_rates_are_left_out():
+    rates, prices = _market(20)
+    shifted = rates[:10] + [(t + timedelta(days=10), r) for t, r in rates[10:]]
+    moved = prices[:11] + [(t + timedelta(days=10), p) for t, p in prices[10:]]
+    rows, _ = model.build_rows(shifted, sorted(moved), shifted[-1][0])
+    assert all(r.published_at != rates[9][0] for r in rows)
+    assert all(math.isfinite(r.gap_drift) for r in rows)

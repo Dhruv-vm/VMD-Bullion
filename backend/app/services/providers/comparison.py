@@ -7,6 +7,7 @@ from typing import Dict, List, Optional, Tuple
 
 from app.services.providers.base import (
     NormalizedObservation,
+    RateTypeClass,
     ValidationState,
 )
 from app.services.providers.schemas import (
@@ -15,6 +16,13 @@ from app.services.providers.schemas import (
     MultiProviderComparisonResponse,
     ProviderRateItem,
 )
+
+
+# Benchmarks are published twice a day; everything else follows the intraday thresholds
+_CADENCE_BY_RATE_TYPE = {
+    RateTypeClass.ASSOCIATION_BENCHMARK: "MJDTA_BENCHMARK",
+    RateTypeClass.LBMA_FIX: "LBMA_FIX",
+}
 
 
 class RateComparisonEngine:
@@ -166,7 +174,18 @@ class RateComparisonEngine:
 
     @staticmethod
     def _serialize_rate_item(item: NormalizedObservation) -> ProviderRateItem:
+        from app.services.data_service import get_freshness_details, get_market_trading_status
+
         pub_str = item.source_published_at.isoformat() if item.source_published_at else None
+        # Same reference time and cadence rules as the main dashboard, so both views agree on a quote's age
+        freshness = get_freshness_details(
+            item.source_published_at or item.observed_at,
+            rate_type=_CADENCE_BY_RATE_TYPE.get(item.rate_type_class, "RETAIL"),
+            market_status_override=get_market_trading_status()["indian_physical_market"],
+        )
+        # Without a publication time we only know when we last looked, which is not proof of a live price
+        if not item.has_source_timestamp and freshness["status"] == "LIVE":
+            freshness["status"] = "FRESH"
         return ProviderRateItem(
             provider_id=item.provider_id,
             provider_name=item.provider_name,
@@ -186,7 +205,8 @@ class RateComparisonEngine:
             original_unit=item.original_unit,
             source_published_at=pub_str,
             observed_at=item.observed_at.isoformat(),
-            freshness_status="FRESH",
+            freshness_status=freshness["status"],
+            age_display=freshness["age_display"],
             validation_status=item.validation_status.value,
             comparability_hash=item.comparability_hash,
             is_derived=item.is_derived,

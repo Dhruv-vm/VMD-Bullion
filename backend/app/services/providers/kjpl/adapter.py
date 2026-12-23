@@ -213,6 +213,7 @@ class KJPLAdapter(ProviderAdapter):
         start_time = time.perf_counter()
         results: List[NormalizedObservation] = []
         latest_pub_time: Optional[datetime] = None
+        latest_collected: Optional[datetime] = None
 
         db = SessionLocal()
         try:
@@ -223,6 +224,7 @@ class KJPLAdapter(ProviderAdapter):
                 .join(BullionCity, BullionLatestRate.city_code == BullionCity.city_code)
                 .filter(BullionLatestRate.provider_id == "kjpl")
                 .filter(BullionLatestRate.validation_status == "VALID")
+                .filter(BullionProduct.is_active.is_(True))
             )
             rows = stmt.all()
 
@@ -258,6 +260,9 @@ class KJPLAdapter(ProviderAdapter):
                 pub_time = rate_obj.source_published_at
                 if pub_time and (latest_pub_time is None or pub_time > latest_pub_time):
                     latest_pub_time = pub_time
+                collected = rate_obj.last_collected_at
+                if collected and (latest_collected is None or collected > latest_collected):
+                    latest_collected = collected
 
                 obs = NormalizedObservation(
                     provider_id=self.provider_id,
@@ -284,14 +289,16 @@ class KJPLAdapter(ProviderAdapter):
                 )
                 results.append(obs)
 
-            # Record success in health tracker
-            duration_ms = (time.perf_counter() - start_time) * 1000.0
-            health_tracker.record_success(
-                provider_id=self.provider_id,
-                publication_time=latest_pub_time,
-                latency_ms=duration_ms,
-                records_collected=len(results),
-            )
+            # An empty table is not a successful collection, so it leaves the health record unchanged
+            if results:
+                duration_ms = (time.perf_counter() - start_time) * 1000.0
+                health_tracker.record_success(
+                    provider_id=self.provider_id,
+                    publication_time=latest_pub_time,
+                    latency_ms=duration_ms,
+                    records_collected=len(results),
+                    collected_at=latest_collected,
+                )
 
         except Exception as e:
             duration_ms = (time.perf_counter() - start_time) * 1000.0
