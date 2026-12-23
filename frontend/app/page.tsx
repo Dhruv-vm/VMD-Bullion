@@ -1,19 +1,24 @@
 "use client";
 
 import React, { useCallback, useEffect, useState } from "react";
+import Image from "next/image";
 import { BullionDashboardPayload, fetchBullionDashboard, openBullionEventStream } from "../lib/api";
 import { BoardRate, applyLiveUpdates, applySnapshot } from "../lib/rate-board";
+import { Hero } from "../components/bullion/Hero";
 import { GrtPanel } from "../components/bullion/GrtPanel";
 import { LiveRateBoard } from "../components/bullion/LiveRateBoard";
 import { NewsPanel } from "../components/bullion/NewsPanel";
 import { NextRatePanel } from "../components/bullion/NextRatePanel";
+import { focusRing, wrap } from "../components/bullion/Section";
 import { TodayRates } from "../components/bullion/TodayRates";
+import { useDailyRates } from "../components/bullion/useDailyRates";
 
 export default function RatesPage() {
   const [rates, setRates] = useState<BoardRate[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [isStreaming, setIsStreaming] = useState(false);
   const [failed, setFailed] = useState(false);
+  const { daily, now } = useDailyRates();
 
   const applyDashboard = useCallback((dash: BullionDashboardPayload) => {
     if (!Array.isArray(dash.city_rates)) return;
@@ -62,31 +67,34 @@ export default function RatesPage() {
   }, [isStreaming, load]);
 
   return (
-    <div className="mx-auto w-full max-w-[90rem] sm:p-5">
-      <main className="bg-white p-3 sm:p-6">
-        {isLoading ? (
-          <p className="py-24 text-center text-lg" role="status">Loading rates…</p>
-        ) : (
+    <>
+      <Hero rates={rates} daily={daily} now={now} isConnected={!failed} isLoading={isLoading} />
+      <main>
+        {failed ? (
+          <div role="alert" className="bg-gold">
+            <div className={`${wrap} flex flex-wrap items-center justify-between gap-3 py-3`}>
+              <span>The rates server isn&rsquo;t answering, so these prices may be old. Trying again by itself.</span>
+              <button type="button" onClick={() => void load()} className={`min-h-11 border-2 border-maroon px-4 font-semibold text-maroon hover:bg-maroon hover:text-ivory ${focusRing}`}>
+                Try now
+              </button>
+            </div>
+          </div>
+        ) : null}
+        {isLoading ? null : (
           <>
-            {failed ? (
-              <div role="alert" className="mb-5 flex flex-wrap items-center justify-between gap-3 border border-[#C9281C] bg-[#FDF1EF] px-4 py-3">
-                <span>The rates server isn&rsquo;t answering, so these prices may be old. Trying again by itself.</span>
-                <button
-                  onClick={() => void load()}
-                  className="border border-[#1B1812] px-3 py-1.5 font-semibold hover:bg-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#7A5C14]"
-                >
-                  Try now
-                </button>
-              </div>
-            ) : null}
-            <LiveRateBoard rates={rates} isConnected={!failed} aside={<GrtPanel />}>
-              <TodayRates rates={rates} />
-            </LiveRateBoard>
-            <NextRatePanel />
-            <NewsPanel />
+            <div className={`${wrap} py-14 lg:py-20`}><TodayRates rates={rates} daily={daily} now={now} /></div>
+            <div className={`${wrap} pb-14 lg:pb-20`}><LiveRateBoard rates={rates} aside={<GrtPanel />} /></div>
+            <div className="bg-ivory"><div className={`${wrap} py-14 lg:py-20`}><NextRatePanel /></div></div>
+            <div className={`${wrap} py-14 lg:py-20`}><NewsPanel /></div>
           </>
         )}
       </main>
-    </div>
+      <footer className="mt-auto bg-maroon text-ivory/85">
+        <div className={`${wrap} flex items-center gap-5 py-8 text-sm`}>
+          <Image src="/brand/vmd-mark-on-dark.svg" alt="" width={48} height={40} unoptimized style={{ width: "auto" }} className="h-10 w-auto shrink-0" />
+          <p className="max-w-[80ch]">Rates come from KJPL, the Chennai jewellers&rsquo; association (MJDTA) and GRT Jewellers. Check with your jeweller before you buy or sell.</p>
+        </div>
+      </footer>
+    </>
   );
 }

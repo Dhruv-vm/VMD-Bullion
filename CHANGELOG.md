@@ -8,7 +8,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 ## [Unreleased] - PR C: one-page live rates
 
 ### Added
-- **Today's 22K rate, first on the page**: worked out for 1, 8 (one pavan) and 10 grams, with silver for 1 gram and 1 kg, before and with 3% GST, and the change since the day before. Before the day's rate is out it says so instead of calling an old rate today's.
+- **New brand and page design**: the VMD Bullion logo, maroon and turmeric gold, and a "How much gold?" calculator on a gold bar that echoes the logo. The last seven rates as a line, and each live price placed between its low and high of the day.
+- A "Yesterday" column in the weight table, so the change can be checked by eye.
+- **Today's 22K rate, first on the page**: worked out for 1, 8 (one sovereign) and 10 grams, with silver for 1 gram and 1 kg, before and with 3% GST, and the change since the day before. Before the day's rate is out it says so instead of calling an old rate today's.
 - `/api/bullion/daily-rates`: MJDTA's last 22K gold and silver rate of each day. `previous_price` on the latest rates is the last *different* price, so it showed silver 5 rupees down on a day it had not moved.
 - **Day by day** beside the estimate: the last seven days' rate, change, the estimate made from what was known 30 minutes before, and that day's news count. `/api/predictions/next-rate` returns these as `days`, and `world_change_pct`.
 - **One-page live rates website**: buying, selling and today's high and low in one board, with the MJDTA rate, London fixes and world clocks beside it. A price flashes green or red when it changes.
@@ -34,6 +36,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 - All ten tabs and the dark terminal theme. Overview, India bullion, rate sources and global markets repeated the board. News had collected once, and the vault and alerts were empty. The MJDTA shadow forecast, history, data monitor and settings screens went too. Their APIs, stored data and scheduled jobs are unchanged.
 
 ### Fixed
+- After one failed load, the estimate waited 5 minutes and the news 10 before trying again. Every panel now tries again after 5 seconds, so a page opened while the server is starting fills in by itself.
+- A development warning caused by browser extensions such as Grammarly adding attributes to `<body>`.
 - KJPL's gold and silver contracts stopped being collected on 2026-11-28, when KJPL renamed them to GOLDFEB and SILVERMAR. Any contract month is now accepted, and the one expiring soonest is kept.
 - Live updates never reached the browser: the website's proxy compressed the event stream and held it back. Pages only had the 5-second refresh.
 - The event stream rebuilt the whole dashboard from the database every 5 seconds for each open page. It now does so only when saved rates change.

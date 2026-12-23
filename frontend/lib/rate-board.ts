@@ -185,18 +185,21 @@ export function changeSinceDayBefore(rate: BoardRate | undefined, days: DailyRat
 
 export interface WeightRow {
   label: string;
+  /** The same weight at the last rate of the day before. */
+  before: number | null;
   price: number;
-  withGst: number | null;
   change: number | null;
+  withGst: number | null;
 }
 
-/** The per-gram rate worked out for the weights people buy. 8 grams is one pavan (sovereign). */
+/** The per-gram rate worked out for the weights people buy. 8 grams is one sovereign. */
 export function weightRows(rate: BoardRate, gst: BoardRate | undefined, change: number | null, weights: Array<[string, number]>): WeightRow[] {
   return weights.map(([label, grams]) => ({
     label,
+    before: change === null ? null : (rate.latest_price - change) * grams,
     price: rate.latest_price * grams,
-    withGst: gst ? gst.latest_price * grams : null,
     change: change === null ? null : change * grams,
+    withGst: gst ? gst.latest_price * grams : null,
   }));
 }
 
@@ -204,6 +207,18 @@ export function weightRows(rate: BoardRate, gst: BoardRate | undefined, change: 
 export function dayRange(rate: BoardRate | undefined, decimals: number): { high: string; low: string } | null {
   if (!rate || rate.day_high === undefined || rate.day_low === undefined || (rate.day_checks ?? 2) < 2) return null;
   return { high: formatPrice(rate.day_high, decimals), low: formatPrice(rate.day_low, decimals) };
+}
+
+/** Where the price sits between the day's low (0) and high (100). */
+export function rangePosition(rate: Pick<BoardRate, "latest_price" | "day_high" | "day_low">): number {
+  const { latest_price: price, day_high: high, day_low: low } = rate;
+  if (high === undefined || low === undefined || high <= low) return 50;
+  return Math.min(100, Math.max(0, ((price - low) / (high - low)) * 100));
+}
+
+/** Paise only matter on small amounts. */
+export function rupees(value: number): string {
+  return `₹${formatPrice(value, value < 1000 && !Number.isInteger(value) ? 2 : 0)}`;
 }
 
 export function clockTime(time: number, timeZone: string): string {

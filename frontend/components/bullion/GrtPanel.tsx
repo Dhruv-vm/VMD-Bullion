@@ -2,6 +2,7 @@
 
 import React, { useEffect, useState } from "react";
 import { apiUrl } from "../../lib/api";
+import { poll } from "../../lib/poll";
 import { GrtRate, dayAndTime, formatPrice, grtRows, parseTime } from "../../lib/rate-board";
 import { PriceList, SidePanel } from "./SidePanel";
 
@@ -11,23 +12,16 @@ const REFRESH_MS = 5 * 60_000;
 export function GrtPanel() {
   const [data, setData] = useState<{ rates: GrtRate[]; loadedAt: number } | null>(null);
 
-  useEffect(() => {
-    const controller = new AbortController();
-    const load = async () => {
-      try {
-        const res = await fetch(apiUrl("/api/bullion/provider-rates?provider=grt"), { cache: "no-store", signal: controller.signal });
+  useEffect(
+    () =>
+      poll(async (signal) => {
+        const res = await fetch(apiUrl("/api/bullion/provider-rates?provider=grt"), { cache: "no-store", signal });
+        // When it fails, the last rates stay with their time
         if (res.ok) setData({ rates: (await res.json()) as GrtRate[], loadedAt: Date.now() });
-      } catch {
-        // Keep the last rates with their time; the next refresh tries again
-      }
-    };
-    void load();
-    const timer = setInterval(load, REFRESH_MS);
-    return () => {
-      controller.abort();
-      clearInterval(timer);
-    };
-  }, []);
+        return res.ok;
+      }, REFRESH_MS),
+    []
+  );
 
   const rows = grtRows(data?.rates ?? []);
   if (!data || rows.length === 0) return null;

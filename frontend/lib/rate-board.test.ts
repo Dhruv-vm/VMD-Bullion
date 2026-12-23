@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { applyLiveUpdates, applySnapshot, buildBoardGroups, changeSinceDayBefore, dayAndTime, dayName, dayRange, findMoves, grtRows, headline, isLive, isOutOfDate, newestCheck, newsLean, newsSides, weightRows, type BoardRate } from "./rate-board.ts";
+import { applyLiveUpdates, applySnapshot, buildBoardGroups, changeSinceDayBefore, dayAndTime, dayName, dayRange, findMoves, grtRows, headline, isLive, isOutOfDate, newestCheck, newsLean, newsSides, rangePosition, rupees, weightRows, type BoardRate } from "./rate-board.ts";
 
 const rate = (over: Partial<BoardRate>): BoardRate => ({
   product_id: "KJPL_SPOT_GOLD_USD", city_code: "ALL_INDIA", latest_price: 3595.39, currency: "USD",
@@ -110,11 +110,12 @@ test("the change is from the last rate of an earlier day, not from another rate 
 });
 
 test("weights are worked out from the rate for 1 gram", () => {
-  const [one, pavan] = weightRows(rate({ latest_price: 11560 }), rate({ latest_price: 11906.8 }), 20, [["1 gram", 1], ["8 grams", 8]]);
-  assert.deepEqual(one, { label: "1 gram", price: 11560, withGst: 11906.8, change: 20 });
-  assert.equal(pavan.price, 92480);
-  assert.equal(Math.round(pavan.withGst ?? 0), 95254);
-  assert.equal(pavan.change, 160);
+  const [one, sovereign] = weightRows(rate({ latest_price: 11560 }), rate({ latest_price: 11906.8 }), 20, [["1 gram", 1], ["8 grams", 8]]);
+  assert.deepEqual(one, { label: "1 gram", before: 11540, price: 11560, change: 20, withGst: 11906.8 });
+  assert.equal(sovereign.before, 92320);
+  assert.equal(sovereign.price, 92480);
+  assert.equal(Math.round(sovereign.withGst ?? 0), 95254);
+  assert.equal(sovereign.change, 160);
   assert.equal(weightRows(rate({}), undefined, null, [["1 gram", 1]])[0].withGst, null);
 });
 
@@ -123,4 +124,16 @@ test("the news summary says which way most stories point", () => {
   assert.equal(newsLean(newsSides([story("BULLISH"), story("BEARISH"), story("BEARISH")])), "More news points down: 2 of the 3 clear stories.");
   assert.equal(newsLean(newsSides([story("BULLISH")])), "More news points up: 1 of the 1 clear story.");
   assert.equal(newsLean(newsSides([story("BULLISH"), story("BEARISH")])), "Evenly split: 1 up and 1 down.");
+});
+
+test("the day's range places the price between low and high", () => {
+  assert.equal(rangePosition(rate({ latest_price: 105, day_low: 100, day_high: 110 })), 50);
+  assert.equal(rangePosition(rate({ latest_price: 120, day_low: 100, day_high: 110 })), 100);
+  assert.equal(rangePosition(rate({ latest_price: 100, day_low: 100, day_high: 100 })), 50);
+});
+
+test("paise show only on small amounts", () => {
+  assert.equal(rupees(164.8), "₹164.80");
+  assert.equal(rupees(160), "₹160");
+  assert.equal(rupees(11906.8), "₹11,907");
 });

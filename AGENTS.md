@@ -71,7 +71,8 @@ Always adhere to standardized metallurgical and financial constants:
 
 ### Frontend (Next.js 16 + Tailwind CSS)
 - App router in `frontend/app/`.
-- One page with no tabs: today's 22K rate by weight first (`TodayRates.tsx`, written for people who don't know the trade), then the live rate board with London fix, GRT and clock panels beside it, and the next-rate estimate and gold news below. Light theme with gold heading strips (`components/bullion/SidePanel.tsx`).
+- One page with no tabs: today's 22K rate and a weight calculator (`Hero.tsx`), price by weight and the last seven rates, live KJPL prices, the next-rate estimate, then news. The first two are written for people who don't know the trade.
+- Brand colours and fonts are theme names in `app/globals.css` (`maroon`, `gold`, `ivory`, `font-display`). Never put gold text on white or ivory: it is too pale to read. Logo files are in `frontend/public/brand/`.
 - Clear freshness badges (`FRESH`, `DELAYED`, `STALE`) with timestamp annotations.
 - Interactive modals for data entry (Add Holding modal) with client-side validation for positive weights and prices.
 
