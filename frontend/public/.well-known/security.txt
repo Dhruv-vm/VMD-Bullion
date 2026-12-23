@@ -1,0 +1,4 @@
+Contact: mailto:vmdhruv0@gmail.com
+Expires: 2027-12-01T00:00:00.000Z
+Preferred-Languages: en
+Canonical: https://vmd-bullion.vmdportfolio.workers.dev/.well-known/security.txt

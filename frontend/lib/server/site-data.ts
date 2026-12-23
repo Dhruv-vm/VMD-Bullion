@@ -1,4 +1,4 @@
-import { type BoardRate, applyLiveUpdates, findRate } from "../rate-board";
+import { type BoardRate, applyLiveUpdates, believable, findRate } from "../rate-board";
 import type { LiveData, SiteData } from "../site";
 import { cached } from "./cache";
 import { TROY_OUNCE_GRAMS, estimateNow } from "./estimate";
@@ -46,7 +46,7 @@ function together(saved: Snapshot | null, live: { value: Feed; at: number } | nu
     at: now,
     ok: Boolean(saved && now - saved.at < OVERDUE && live && now - live.at < 30 * SECOND),
     market: live ? { open: !closed && (movedAt === null || now - movedAt < STILL), movedAt } : null,
-    rates: applyLiveUpdates<BoardRate>(saved?.board ?? [], live?.value.rates ?? []),
+    rates: applyLiveUpdates<BoardRate>(saved?.board ?? [], believable(live?.value.rates ?? [], saved?.board ?? [])),
   };
 }
 
@@ -59,7 +59,7 @@ export async function getSite(): Promise<SiteData> {
   const [found, live] = await Promise.all([orNull(snapshot()), orNull(feed())]);
   const saved = found?.value ?? null;
   const now = Date.now();
-  const [gold, dollar] = ["world_gold", "dollar"].map((id) => findRate((live?.value.rates ?? []) as BoardRate[], id)?.latest_price);
+  const [gold, dollar] = ["world_gold", "dollar"].map((id) => findRate(believable(live?.value.rates ?? [], saved?.board ?? []) as BoardRate[], id)?.latest_price);
   const world: [number, number] | null = live && gold && dollar ? [live.value.movedAt ?? live.at, (gold * dollar) / TROY_OUNCE_GRAMS] : null;
   const isRecent = (time: number) => now - time < 24 * HOUR;
   return {

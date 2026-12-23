@@ -9,6 +9,7 @@ import { Footer } from "./Footer";
 import { GrtPanel } from "./GrtPanel";
 import { Hero } from "./Hero";
 import { LiveRateBoard } from "./LiveRateBoard";
+import { Offline } from "./Notice";
 import { NewsPanel } from "./NewsPanel";
 import { NextRatePanel } from "./NextRatePanel";
 import { wrap } from "./Section";
@@ -27,23 +28,38 @@ const MISSES_SHOWN = 2;
 export function RatesPage({ initial }: { initial: SiteData }) {
   const [site, setSite] = useState(initial);
   const [misses, setMisses] = useState(initial.ok ? 0 : MISSES_SHOWN);
+  const [isOffline, setIsOffline] = useState(false);
+
+  useEffect(() => {
+    const lost = () => setIsOffline(true);
+    window.addEventListener("offline", lost);
+    return () => window.removeEventListener("offline", lost);
+  }, []);
 
   // The moving prices. A hidden tab doesn't ask.
   useEffect(
     () => {
       const opened = Date.now();
+      let unreachable = 0;
       let isShut = false;
       const wait = () => (isShut && !document.hidden ? SHUT_MS : Date.now() - opened > LEFT_OPEN_AFTER && !document.hidden ? LEFT_OPEN_MS : LIVE_MS);
       return poll(async (signal) => {
         if (document.hidden) return true;
         try {
           const live = await fetchLive(signal);
+          unreachable = 0;
+          // An answer that was already on its way when the internet went must not bring the rates back
+          if (navigator.onLine) setIsOffline(false);
           if (live.rates.length > 0) setSite((shown) => ({ ...shown, at: live.at, ok: live.ok, market: live.market, rates: applySnapshot(shown.rates, live.rates) }));
           isShut = live.market?.open === false;
           setMisses((n) => (live.ok ? 0 : n + 1));
           return live.ok;
-        } catch {
-          if (!signal.aborted) setMisses((n) => n + 1);
+        } catch (error) {
+          if (signal.aborted) return false;
+          setMisses((n) => n + 1);
+          // A TypeError means nothing answered at all, as on Wi-Fi without internet. An answer with an error is our side.
+          unreachable = error instanceof TypeError ? unreachable + 1 : 0;
+          if (unreachable >= MISSES_SHOWN) setIsOffline(true);
           return false;
         }
       }, wait);
@@ -70,19 +86,11 @@ export function RatesPage({ initial }: { initial: SiteData }) {
     []
   );
 
-  // For the offline page: it can say the last rate this device saw, with its day
-  const share = shareRate(site.rates);
-  const [price, day] = [share?.price, share?.day];
-  useEffect(() => {
-    try {
-      if (price && day) localStorage.setItem("vmdLastRate", JSON.stringify({ price, day }));
-    } catch {
-      // Storage can be switched off
-    }
-  }, [price, day]);
   useEffect(() => {
     if (process.env.NODE_ENV === "production") navigator.serviceWorker?.register("/sw.js").catch(() => {});
   }, []);
+
+  if (isOffline) return <Offline />;
 
   const failed = misses >= MISSES_SHOWN;
   const { rates, daily, at } = site;
@@ -102,7 +110,7 @@ export function RatesPage({ initial }: { initial: SiteData }) {
         <div id="next" className="bg-ivory lg:scroll-mt-10"><div className={`${wrap} py-14 lg:py-20`}><NextRatePanel data={site.next} now={at} /></div></div>
         <div id="news" className={`${wrap} py-14 lg:scroll-mt-10 lg:py-20`}><NewsPanel news={site.news} now={at} /></div>
       </main>
-      <Footer rateText={gold ? rupees(gold.latest_price) : null} share={share} />
+      <Footer rateText={gold ? rupees(gold.latest_price) : null} share={shareRate(rates)} />
     </>
   );
 }

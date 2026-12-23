@@ -52,6 +52,18 @@ function isOlder(a: LiveUpdate, b: LiveUpdate): boolean {
   return timeA !== null && timeB !== null && timeA < timeB;
 }
 
+/** How far a live price may be from the last saved one, at most 14 hours older, before it is not believed. */
+const BELIEVABLE = { metal: 0.12, silver: 0.2 };
+
+/** Leaves out live prices no real market move explains, whether a mistake at the supplier or someone altering the file on its way. */
+export function believable(updates: LiveUpdate[], saved: BoardRate[]): LiveUpdate[] {
+  const byKey = new Map(saved.map((r) => [rateKey(r), r.latest_price]));
+  return updates.filter((u) => {
+    const last = byKey.get(rateKey(u));
+    return !last || Math.abs(u.latest_price / last - 1) <= (u.product_id.includes("silver") ? BELIEVABLE.silver : BELIEVABLE.metal);
+  });
+}
+
 /** Put live prices into the full list. Prices older than the ones shown are ignored. */
 export function applyLiveUpdates<T extends BoardRate>(rates: T[], updates: LiveUpdate[]): T[] {
   const byKey = new Map(updates.map((u) => [rateKey(u), u]));

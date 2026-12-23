@@ -13,7 +13,7 @@ const PAGE_MS = 10_000;
 let page: { html: ArrayBuffer; headers: Headers; at: number } | null = null;
 
 const API: Record<string, () => Promise<unknown>> = { "/api/site": getSite, "/api/site/live": getLive };
-const API_HEADERS = { "Cache-Control": "private, no-store", "X-Robots-Tag": "noindex", "X-Content-Type-Options": "nosniff", "Strict-Transport-Security": "max-age=31536000" };
+const API_HEADERS = { "Cache-Control": "private, no-store", "X-Robots-Tag": "noindex", "X-Content-Type-Options": "nosniff", "Strict-Transport-Security": "max-age=31536000", "Cross-Origin-Resource-Policy": "same-origin" };
 
 /** A plain visit to the page, with or without the day that shared links carry. */
 const isPlainVisit = (request: Request, url: URL) =>
@@ -32,12 +32,16 @@ const worker = {
     // Next.js reads /%61pi as /api, but the checks below would not. No address on this site needs such letters.
     if (pathname.includes("%")) return handler.fetch(new Request(new URL("/not-found", url), request), env, ctx);
 
+    // Wrong addresses are counted too, since each one builds a page. Files such as icons are not.
+    const isFile = /\.[a-z0-9]+$/.test(pathname);
     const isApi = pathname.startsWith("/api/");
     let cookie: string | null = null;
     if (isApi || GUARDED.has(pathname)) {
       const verdict = judge(pathname, request.headers, isHttps);
       if ("refusal" in verdict) return verdict.refusal;
       cookie = verdict.cookie;
+    }
+    if (!isFile) {
       // Counted by Cloudflare for the whole location. The gate counts too, but only within one copy of the Worker.
       const { success } = (await (isApi ? env.API_LIMIT : env.PAGE_LIMIT)?.limit({ key: request.headers.get("cf-connecting-ip") ?? "unknown" })) ?? { success: true };
       if (!success) return Response.json({ error: "Too many requests" }, { status: 429, headers: { "Cache-Control": "no-store", "Retry-After": "60" } });

@@ -1,219 +1,313 @@
-# VMD Bullion (GoldSense AI — Develop Branch)
+<div align="center">
 
-**VMD Bullion** is a Bloomberg-inspired Indian physical bullion intelligence platform, personal vault tracker, and ML analytics terminal. It surfaces Indian physical bullion rates across five hubs (Chennai, Bengaluru, Mumbai, Coimbatore, Hyderabad), 1KG 99.99 wholesale bars, MJDTA reference prices, LBMA fixes, and global spot parity (`SPOT-GOLD`, `SPOT-SILVER`, `SPOT-INR`) sourced **exclusively from KJPL** — avoiding third-party spot APIs — alongside automated financial news intelligence and multi-user vault management.
+<img src="docs/branding/banner.webp" alt="VMD Bullion: know the rate before you buy. Today's 22K gold rate in Chennai on a computer and a phone." width="100%" />
 
----
+<br />
+<br />
 
-## 🌟 Key Features
+**Today's 22K gold rate in Chennai. Live prices. An honest guess at the next rate.**
 
-### 1. Unified Market Overview & KJPL Exclusive Parity
-- **Indian Physical Bullion (KJPL Live + MJDTA)**: Tracks Chennai, Bengaluru, Mumbai, Coimbatore, and Hyderabad 100g 999 gold rates, `GOLD_1KG_9999`, MJDTA Gold/Silver references, and LBMA AM/PM USD fixes.
-- **KJPL Spot & INR Desk (Type 1 & Type 2)**: Direct ingestion of KJPL `SPOT-GOLD`, `SPOT-SILVER`, `SPOT-INR`, and Indian contracts (`GOLDDEC`, `SILVERDEC`). *(Yahoo Finance / `yfinance` is permanently decommissioned per ADR-001.)*
-- **Mathematical Benchmark Conversion**:
-  $$\text{KJPL Spot Gold (INR/g)} = \frac{\text{SPOT-GOLD (USD/oz)} \times \text{SPOT-INR}}{31.1034768}$$
-- **Domestic Premium / Disparity Index**:
-  $$\text{Premium (\%)} = \frac{\text{KJPL Rate} - \text{KJPL Spot (INR/g)}}{\text{KJPL Spot (INR/g)}} \times 100$$
-- **Real-Time SSE & Explicit Freshness Badges**: Consolidated `/api/bullion/dashboard` + Server-Sent Events (`/api/bullion/stream`) reflecting verified database state (`LIVE`, `FRESH`, `DELAYED`, `STALE`, `MARKET_CLOSED`, `SOURCE_UNAVAILABLE`, `QUARANTINED`).
+VMD Bullion turns a trade full of crowded price boards into one page anyone can read: what gold is today, what your weight costs, where the market is moving, and how far to trust the forecast.
 
-### 2. Personal Bullion Portfolio Tracking
-- **Physical Holdings Management**: Add, update, and manage Gold & Silver holdings (bars, coins, jewelry).
-- **Exact Purity & Weight Math**: Supports weight inputs in both **grams** and **kilograms**, automatically standardizing to gross grams and calculating fine gold/silver content based on purity (e.g., 999.9, 995, 916 / 22K, 750 / 18K).
-  $$\text{Fine Weight (g)} = \text{Gross Weight (g)} \times \left(\frac{\text{Purity}}{1000}\right)$$
-- **Real-Time Valuation & PnL**: Instant evaluation against live physical benchmark rates:
-  $$\text{Current Value} = \text{Gross Weight} \times \text{Spot Rate} \times \left(\frac{\text{Purity}}{999}\right)$$
-  $$\text{Unrealized PnL} = \text{Current Value} - \text{Total Acquisition Cost}$$
-- **Privacy & Multi-User Architecture**: Multi-user isolation built in using persistent `user_id` attributes (via `X-User-ID` session headers), strictly isolating personal portfolio records.
-- *Explicit Non-Commercial Scope*: Focuses purely on personal wealth monitoring — zero commercial POS, invoicing, customer CRM, or merchant selling workflows.
+<br />
 
-### 3. Freshness-First Bullion News Intelligence & Macro Driver Attribution
-- **Automated Collector**: Continuous RSS and GDELT 2.0 ingestion with dual persistence:
-  - `data/news/live_news.csv`: Dedicated live production dataset containing strictly unexpired, fresh articles (< 72h retention, default 24h lookback). Stale and future-dated articles are pruned on each run.
-  - `data/news/news_articles.csv`: Permanent append-only research archive (2,860+ records) preserving historical data for training and backtesting.
-- **Domain Relevance Engine**: High-precision multi-driver taxonomy categorizing news across Fed monetary policy, US Dollar FX, safe-haven geopolitics, physical retail demand, central bank accumulation, and market momentum.
-- **Commodity Directional Impact Ranking**: Replaces generic financial sentiment with bullion-specific economic transmission logic (e.g., hawkish Fed / strong dollar -> Bearish for gold; rate cuts, safe-haven geopolitics, central bank buying -> Bullish for gold).
-- **Syndicated Wire Clustering**: Semantic stem clustering deduplicates wire reprints (Reuters/PTI syndications) to prevent repeated headlines from artificially inflating sentiment scores.
-- **Freshness Prioritization & Time-Decay**: Configurable recency windows (24h default, 48h, 72h) with exponential time-decay ($e^{-\Delta t / 12}$) prioritizing immediate market-moving catalysts.
-- **Decoupled Macro Consensus & Transparent Endpoints**:
-  - `GET /api/news/live-signal?window_hours=24`: Returns net directional consensus (`BULLISH`, `BEARISH`, `MIXED`, `NEUTRAL`), confidence level, driver breakdown, market vs. news alignment, and explicit `INSUFFICIENT_FRESH_RELEVANT_NEWS` guard if fewer than 2 distinct fresh clusters exist.
-  - `GET /api/news/latest?window_hours=24&limit=30`: Enriched with bullion impact, macro driver category, confidence, and explanatory evidence rationale for each story.
-  - `GET /api/news/archive?limit=50&offset=0`: Historical research archive access.
+<img alt="Next.js 16" src="https://img.shields.io/badge/Next.js-16-5E0F2B?style=flat-square&logo=nextdotjs&logoColor=FFF8EA" />
+<img alt="React 19" src="https://img.shields.io/badge/React-19-5E0F2B?style=flat-square&logo=react&logoColor=F4B223" />
+<img alt="TypeScript 5" src="https://img.shields.io/badge/TypeScript-5-5E0F2B?style=flat-square&logo=typescript&logoColor=F4B223" />
+<img alt="Tailwind CSS 4" src="https://img.shields.io/badge/Tailwind_CSS-4-5E0F2B?style=flat-square&logo=tailwindcss&logoColor=F4B223" />
+<img alt="Python" src="https://img.shields.io/badge/Python-collectors-5E0F2B?style=flat-square&logo=python&logoColor=F4B223" />
+<img alt="Neon Postgres" src="https://img.shields.io/badge/Neon-Postgres-5E0F2B?style=flat-square&logo=postgresql&logoColor=F4B223" />
+<img alt="Cloudflare Workers" src="https://img.shields.io/badge/Cloudflare-Workers-F4B223?style=flat-square&logo=cloudflare&logoColor=5E0F2B" />
 
-### 4. Machine Learning Forecasting Engine
-- **Target**: Next-event KJPL Gold rate (`next_event_gold`) and anticipated price delta.
-- **Zero-Lookahead Alignment**: Forward-looking targets aligned strictly with historical market close, domestic premiums, exchange rate shifts, and pre-event news sentiment windows.
-- **Honest Data Governance**: Provides transparent metadata when training observations are under the statistical minimum threshold of 50 samples (`EXPERIMENTAL_DATA_COLLECTION` status for current 34 events).
-- **Explainable Metrics**: Baseline Directional Accuracy, RMSE, MAE, and feature importance rankings.
+<br />
+<br />
 
----
+[**Open the site**](https://vmd-bullion.vmdportfolio.workers.dev) &nbsp;·&nbsp;
+[What it does](#what-it-does) &nbsp;·&nbsp;
+[The estimate](#the-estimate) &nbsp;·&nbsp;
+[The bot harness](#the-bot-harness) &nbsp;·&nbsp;
+[Run it](#run-it)
 
-## 🏛️ System Architecture
+</div>
+
+<br />
+
+> [!NOTE]
+> The site is in its trial run until 1 January 2027, so search engines are asked not to list it yet. The estimate is an experiment, not financial advice. Check with your jeweller before you buy or sell.
+
+<br />
+
+<table>
+<tr>
+<td valign="top" width="33%">
+
+**The product**<br />
+[The identity](#the-identity)<br />
+[What it does](#what-it-does)<br />
+[Days that are not normal](#days-that-are-not-normal)
+
+</td>
+<td valign="top" width="33%">
+
+**The hard parts**<br />
+[The estimate](#the-estimate)<br />
+[The bot harness](#the-bot-harness)<br />
+[Security](#security)
+
+</td>
+<td valign="top" width="33%">
+
+**The build**<br />
+[How it works](#how-it-works) · [Technology](#technology)<br />
+[Project structure](#project-structure)<br />
+[Run it](#run-it) · [Tests](#tests) · [Publish it](#publish-it)
+
+</td>
+</tr>
+</table>
+
+<br />
+
+<a name="the-identity"></a>
+<img src="docs/branding/band-identity.webp" alt="1. Poured, not drawn. The V is a gold bar, the M is the mould it drops into, the D closes the seal." width="100%" />
+
+## The identity
+
+<table>
+<tr>
+<td width="26%" align="center" valign="middle"><img src="docs/branding/logo-cast.svg" width="200" alt="The logo animating: a gold bar drops into its mould" /></td>
+<td valign="middle">
+
+Gold is cast, so the logo is too. The bar drops into its mould when the site opens, waits above it when you're offline, and lands beside it when a link is wrong.
+
+The same bar shape becomes the hero on a phone, the calculator on a computer, the pattern behind every notice, and the frame around the picture you share.
+
+</td>
+</tr>
+</table>
+
+<img src="docs/branding/identity-logo.webp" alt="The logo on maroon, on turmeric gold, and with the name on ivory" width="100%" />
+<img src="docs/branding/identity-colours.webp" alt="Colours: maroon 5E0F2B, deep maroon 470A20, turmeric gold F4B223, ivory FFF8EA, white" width="100%" />
+<img src="docs/branding/identity-type.webp" alt="Type: Unbounded Bold for the rate and titles, Geist for everything you read" width="100%" />
+
+<sub>Maroon and turmeric come from the temple jewellery box, not from a trading screen. Gold text never goes on white or ivory: it's too pale to read.</sub>
+
+<br />
+
+<a name="what-it-does"></a>
+<img src="docs/branding/band-buyers.webp" alt="2. One number, first. The 22K rate, what your weight costs, and why it moved, in plain words." width="100%" />
+
+## What it does
+
+<img src="docs/branding/showcase-buyers.webp" alt="Price by weight, the last seven rates, live market prices and the phone view" width="100%" />
+
+<table>
+<tr>
+<td width="50%" valign="top"><img src="docs/branding/icons/rate.svg" width="56" alt="" /><br /><b>Today's 22K rate</b><br />Set by the Chennai jewellers' association (MJDTA), with the time it was set and the change since the day before.</td>
+<td width="50%" valign="top"><img src="docs/branding/icons/weight.svg" width="56" alt="" /><br /><b>How much gold?</b><br />1 gram, 1 sovereign, 10 grams or any weight you type, with and without GST.</td>
+</tr>
+<tr>
+<td width="50%" valign="top"><img src="docs/branding/icons/live.svg" width="56" alt="" /><br /><b>Live market prices</b><br />World gold and silver, the dollar and Indian contracts. A price flashes green when it rises and red when it falls.</td>
+<td width="50%" valign="top"><img src="docs/branding/icons/bars.svg" width="56" alt="" /><br /><b>Gold bars in five cities</b><br />Chennai, Bengaluru, Mumbai, Coimbatore and Hyderabad, in one row while they are the same.</td>
+</tr>
+<tr>
+<td width="50%" valign="top"><img src="docs/branding/icons/news.svg" width="56" alt="" /><br /><b>News that could move gold</b><br />The last 24 hours of headlines, split into "could push gold up" and "could push gold down".</td>
+<td width="50%" valign="top"><img src="docs/branding/icons/share.svg" width="56" alt="" /><br /><b>Share today's rate</b><br />A shared link carries a picture with the rate at that moment, drawn on the server. Nobody can change its price by editing the link.</td>
+</tr>
+</table>
+
+### Days that are not normal
+
+<img src="docs/branding/showcase-days.webp" alt="Four states: a holiday, no internet, a wrong address, and the picture on a shared link" width="100%" />
+
+The page never passes an old rate off as new.
+
+| When | What the page says |
+|---|---|
+| **Sunday** | No rate is set on Sundays. The last rate stays, with its day |
+| **Before 11:15 am** | Today's rate isn't out yet, and when it usually comes |
+| **After 11:15 am, still nothing** | No new rate was set today, as happens on holidays |
+| **Markets shut** | "Markets are closed", with the time prices last moved |
+| **No internet** | No rate at all, until the device is back online |
+
+There is no list of holidays to keep up to date. The page goes by whether a rate came.
+
+<sub>Screens are from the real site with the prices of 23 December 2026. The holiday screen is a rehearsal.</sub>
+
+<br />
+
+<a name="the-estimate"></a>
+<img src="docs/branding/band-estimate.webp" alt="3. A guess that shows its score. It learns from every new rate and tells you how far off it has been." width="100%" />
+
+## The estimate
+
+<img src="docs/branding/showcase-estimate.webp" alt="The estimate: the guess, the likely range, past days with how far off each was, and its record" width="100%" />
+
+Chennai's rate follows the world gold price in rupees, but is set only once or twice a day. In between, the gap between the two drifts from its usual size, and the next rate tends to close it. That gap is the one input of a small ridge regression.
+
+| Tested on 41 past rates | Average miss for a gram |
+|---|---|
+| Saying "no change" every time | ₹112 |
+| **This model** | **₹90** |
+
+It was right about up or down **28 times out of 39**.
+
+- **No peeking.** Each past rate is predicted only from what was known 30 minutes before it came out.
+- **Small on purpose.** With this little history, XGBoost did worse than guessing "no change", so it isn't used.
+- **News has to earn its place.** The same model runs with and without news. News joins only when its gain is clearly more than luck. So far it isn't, and the page says so.
+
+<sub>Record as of 23 December 2026. The live page shows the current one. Method and rejected ideas: <a href="backend/app/services/prediction/next_rate_model.py"><code>next_rate_model.py</code></a>.</sub>
+
+<br />
+
+<a name="the-bot-harness"></a>
+<img src="docs/branding/band-harness.webp" alt="4. Bots stop here. AI crawlers and scraping tools are turned away, whatever they say." width="100%" />
+
+## The bot harness
+
+<img src="docs/branding/harness.webp" alt="What happens to an AI crawler, a scraping tool, a rule breaker, a clever prompt and a trick address, and to a person in a browser" width="100%" />
+
+The rules are fixed code. The site has no AI that reads requests, so "ignore your instructions" is only text. Search engines and link previews are welcome.
+
+This raises the effort it takes to copy the prices. It can't make a public page impossible to copy, and an agent driving a normal browser looks like a person until it hits the limits.
+
+## Security
+
+<table>
+<tr>
+<td width="33%" valign="top"><img src="docs/branding/icons/pass.svg" width="56" alt="" /><br /><b>Signed pass</b><br />The API answers only the site's own page, with a 12-hour pass tied to the browser that got it.</td>
+<td width="33%" valign="top"><img src="docs/branding/icons/limit.svg" width="56" alt="" /><br /><b>Request limits</b><br />Counted for each visitor and address by the site and again by Cloudflare.</td>
+<td width="33%" valign="top"><img src="docs/branding/icons/price.svg" width="56" alt="" /><br /><b>Price sanity check</b><br />A live price that jumps further than a real market would is thrown away.</td>
+</tr>
+<tr>
+<td width="33%" valign="top"><img src="docs/branding/icons/database.svg" width="56" alt="" /><br /><b>No path to the database</b><br />Visits read a ready copy. Only the timer opens the database, read-only.</td>
+<td width="33%" valign="top"><img src="docs/branding/icons/shield.svg" width="56" alt="" /><br /><b>Locked-down page</b><br />HTTPS only, a content security policy, no framing, and only GET and HEAD on pages.</td>
+<td width="33%" valign="top"><img src="docs/branding/icons/trap.svg" width="56" alt="" /><br /><b>Trick addresses</b><br />Encoded paths such as <code>/%61pi/site</code> are tested for and lead nowhere.</td>
+</tr>
+</table>
+
+Found a hole? Write to the address in [`security.txt`](frontend/public/.well-known/security.txt) instead of opening a public issue.
+
+<br />
+
+<a name="how-it-works"></a>
+<img src="docs/branding/band-engineering.webp" alt="5. Visits never touch the database. A timer pours one copy after each collection, and everyone reads that." width="100%" />
+
+## How it works
 
 ```mermaid
-flowchart TD
-    subgraph DataSources["Exclusive Bullion Ingestion (KJPL) + News"]
-        KJPL_A["Pipeline A: GitHub Actions -> KJPL MJDTA HTML"]
-        KJPL_B["Pipeline B: Oracle Worker -> KJPL WS + kjpl.txt"]
-        NewsRSS["Financial News Desks (GDELT / RSS)"]
+flowchart LR
+    subgraph collect["Collect, on a timer"]
+        T["Cloudflare timer<br/>5 rate runs, 3 news runs"] --> A["GitHub Actions<br/>Python collectors"]
+        A --> DB[("Neon Postgres<br/>every rate kept")]
     end
-
-    subgraph Storage["Persistence Layer"]
-        NeonDB["Neon PostgreSQL (Numeric + Quarantine Audit)"]
-        SQLiteDev["Local SQLite Fallback (Dev/Tests Only)"]
-        CSVData["Audited/Quarantined CSVs (data/kjpl, data/news)"]
-        ProcData["Processed ML Datasets (ml/data/processed)"]
+    subgraph pour["Pour one copy"]
+        W["Site timer<br/>10 and 25 minutes later"] --> C["Rates, news and<br/>the trained estimate"]
+        C --> KV[("Cloudflare KV")]
     end
-
-    subgraph Backend["Oracle Always Free: FastAPI + Worker"]
-        BullionSvc["BullionService + Consolidated Dashboard + SSE"]
-        PortSvc["Portfolio Service (Fine Weight, PnL)"]
-        AlertSvc["Alert & Threshold Engine"]
-        NewsSvc["News & FinBERT Sync Pipeline"]
-        PredSvc["Prediction & ML Feature Engine"]
+    subgraph serve["Serve"]
+        G["Gate<br/>bots, pass, limits"] --> S["VMD Bullion Worker"]
+        L["Live market prices"] --> S
     end
+    DB --> W
+    KV --> S
+    U(["Visitor"]) --> G
 
-    subgraph Frontend["Vercel Hobby: Next.js 16 + Tailwind"]
-        OverviewTab["Market Overview & KJPL Live Desk"]
-        PortfolioTab["Personal Bullion Holdings & PnL Modal"]
-        PredictTab["AI Forecasting & Progress Tracker"]
-        NewsTab["FinBERT Market Intelligence Feed"]
-        AlertsTab["Price & Premium Trigger Rules"]
-    end
-
-    KJPL_A --> NeonDB
-    KJPL_B --> NeonDB
-    NewsRSS --> CSVData
-
-    NeonDB <--> BullionSvc
-    NeonDB <--> PortSvc
-    NeonDB <--> AlertSvc
-    CSVData --> NewsSvc
-    ProcData <--> PredSvc
-
-    BullionSvc --> OverviewTab
-    PortSvc --> PortfolioTab
-    PredSvc --> PredictTab
-    NewsSvc --> NewsTab
-    AlertSvc --> AlertsTab
+    classDef gold fill:#F4B223,stroke:#5E0F2B,color:#5E0F2B
+    classDef maroon fill:#5E0F2B,stroke:#F4B223,color:#FFF8EA
+    class DB,KV gold
+    class S,G,U maroon
 ```
 
----
+- **One copy for everyone.** The database can sleep: a thousand visitors read it as often as one, which is not at all.
+- **Light enough for a free plan.** Cloudflare allows 10 ms of computing for a request. A price check usually takes about 2.
+- **The share picture is hand-built.** The usual way of drawing it needs far more computing, so [`card.ts`](frontend/lib/server/card.ts) lays ready-made letters on a ready-made background in a few milliseconds.
+- **No supplier names reach the browser.** Every product is renamed on the server.
 
-## 🚀 Quick Start & Setup
+## Technology
 
-### Prerequisites
-- **Python 3.12** (backend venv)
-- **Node.js 20+ & npm** (Next.js frontend)
-- **Neon PostgreSQL** in `ENVIRONMENT=production` (`DATABASE_URL` with `sslmode=require`, fail-closed); local dev/test environments allow SQLite (`data/goldsense.db`).
+| | |
+|---|---|
+| **Website** | Next.js 16 (App Router) · React 19 · TypeScript 5 · Tailwind CSS 4 |
+| **Hosting** | Cloudflare Workers, KV, timers and rate limits · built with vinext |
+| **Collectors** | Python on GitHub Actions, started on time by a Cloudflare timer |
+| **Data** | Neon Postgres · SQLAlchemy · Alembic |
+| **Estimate** | Ridge regression, written in Python and in TypeScript, checked against each other on the same data |
+| **Research API** | FastAPI. The website doesn't need it |
 
-### 1. Clone Repository & Environment Setup
-```bash
-git clone -b develop https://github.com/Dhruv-vm/GoldSense-AI.git
-cd GoldSense-AI
-cp .env.example .env
-```
-
-### 2. Backend Setup
-```bash
-cd backend
-python -m venv .venv
-source .venv/bin/activate
-pip install -r requirements-api.txt
-
-# Apply migrations & run test suite
-alembic upgrade head
-PYTHONPATH=backend .venv/bin/pytest tests/ -v
-
-# Start FastAPI application (from repo root or backend/)
-uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
-```
-The interactive API documentation is available at `http://localhost:8000/docs`.
-
-### 3. Frontend Terminal Setup
-```bash
-cd ../frontend
-npm install
-npm run build
-npm run dev
-```
-Open `http://localhost:3000` in your browser.
-
----
-
-## 📂 Repository Directory Structure
+## Project structure
 
 ```text
-GoldSense-AI/
-├── .github/workflows/          # Automated GitHub Actions collectors (no develop git commits)
-│   ├── kjpl-collector.yml      # Pipeline A MJDTA ingestion -> NEON_DATABASE_URL
-│   ├── market-collector.yml    # Decommissioned Yahoo stub
-│   ├── news-collector.yml      # Scheduled financial news collector
-│   └── pipeline-update.yml     # Feature engineering & ML evaluation validator
-├── deploy/oracle/              # Systemd units & Nginx SSE config for Oracle Always Free
-├── backend/
-│   ├── requirements-api.txt    # Lean FastAPI + Neon runtime deps
-│   ├── requirements-worker.txt # Lean live KJPL worker deps (websockets, psycopg)
-│   ├── requirements-ml.txt     # FinBERT / PyTorch / scikit-learn offline ML deps
-│   ├── app/
-│   │   ├── api/routes/         # FastAPI endpoints (kjpl, market, portfolio, alerts, news, prediction)
-│   │   ├── db/                 # Database session and SQLite fallback handler
-│   │   ├── models/             # SQLAlchemy ORM models (portfolio, alert)
-│   │   └── services/           # Business logic (data_service, portfolio_service, alert_service)
-│   ├── ml/
-│   │   ├── data/processed/     # Analyzed news cache and merged training dataset
-│   │   ├── features/           # Feature engineering and zero-lookahead merge pipeline
-│   │   ├── models/             # FinBERT sentiment and saved prediction models
-│   │   └── training/           # sync_news_analysis.py, train_model.py, evaluate.py
-│   └── tests/                  # Pytest integration and unit test suite
-├── data/                       # Ground-truth source CSVs
-│   ├── kjpl/                   # kjpl_rates.csv
-│   ├── market/                 # market_rates.csv
-│   └── news/                   # news_articles.csv
-├── docs/                       # Complete engineering and product documentation
-│   ├── architecture/           # System design, data flow, schema, security
-│   ├── data/                   # Data sources, pipelines, conversions, quality
-│   ├── development/            # Local setup, environment vars, testing
-│   ├── ml/                     # Architecture, features, training, leakage prevention
-│   ├── news/                   # News pipeline, relevance, FinBERT sentiment
-│   ├── operations/             # Deployment, scheduled workflows, backups
-│   ├── portfolio/              # Holdings model, valuation methodology
-│   └── product/                # Vision, feature matrix, requirements, roadmap
-├── frontend/                   # Next.js 16 (Turbopack) + Tailwind CSS Dashboard
-│   ├── app/                    # App Router and main financial terminal UI
-│   └── components/             # Reusable UI widgets and charts
-├── AGENTS.md                   # Engineering principles and agent instructions
-├── CHANGELOG.md                # Detailed release and build audit history
-├── CONTRIBUTING.md             # Contributor guidelines and workflow
-└── README.md                   # Platform documentation index
+VMD-Bullion/
+├── frontend/                  The website
+│   ├── app/                   Page, private API, share picture, "not found" and error pages
+│   ├── components/bullion/    Hero, price tables, estimate, news, footer, notices
+│   ├── lib/server/            Gate, live prices, saved copy, estimate, share picture
+│   ├── public/                Brand files, offline page, security.txt
+│   └── worker/                Where the site starts on Cloudflare
+├── backend/                   Collectors' code, research API, the estimate in Python, tests
+├── scripts/                   What GitHub Actions runs to collect rates and news
+├── deploy/cloudflare/         The timer that starts each collection
+├── data/                      The archive the estimate learns from
+└── docs/                      Architecture, data, ML, operations and branding
 ```
 
----
+## Run it
 
-## 🧪 Testing & Validation
+You need Node.js 22.19 or newer and a Neon Postgres address.
 
-Run the complete backend test suite:
 ```bash
-PYTHONPATH=backend backend/.venv/bin/pytest backend/tests/ -v
+git clone -b develop https://github.com/Dhruv-vm/VMD-Bullion.git
+cd VMD-Bullion/frontend
+npm install
+DATABASE_URL="postgresql://…" npm run dev
 ```
-Tests validate:
-- Exclusive KJPL unit normalization, MJDTA/HTML parsing, and Type 1/2/3 live stream extraction.
-- Historical corruption quarantine rules and `Decimal`/`Numeric` persistence.
-- Neon URL normalization (`sslmode=require`), production fail-closed startup, `/health` 503 degradation, and SSE streaming.
-- Multi-user portfolio isolation, auth enforcement, zero-lookahead news/ML invariants, and API endpoints.
 
----
+Open <http://localhost:3000>. Settings are listed in [ENVIRONMENT_VARIABLES.md](docs/development/ENVIRONMENT_VARIABLES.md). Never commit real values.
 
-## 📜 Documentation Index
+<details>
+<summary><b>Collectors and research API</b></summary>
+<br />
 
-Detailed engineering guides and architectural specifications are organized in the `docs/` directory:
-- [Master Engineering Audit](docs/VMD_BULLION_MASTER_AUDIT.md)
-- [ADR-001: KJPL + Oracle + Neon + Vercel](docs/architecture/ADR_001_KJPL_ORACLE_NEON_VERCEL.md)
-- [KJPL Data Dictionary](docs/data/KJPL_DATA_DICTIONARY.md)
-- [Historical Remediation Report](docs/data/REMEDIATION_REPORT.md)
-- [System Architecture](docs/architecture/SYSTEM_ARCHITECTURE.md)
-- [Database Schema & Migrations](docs/architecture/DATABASE_SCHEMA.md)
-- [Deployment Operations](docs/operations/DEPLOYMENT.md)
+```bash
+cd backend
+python -m venv .venv && source .venv/bin/activate
+pip install -r requirements-api.txt
+alembic upgrade head
+uvicorn app.main:app --reload --port 8000
+```
 
----
+</details>
 
-## ⚖️ License
-Proprietary / Private personal project with multi-user isolation architecture. Distributed under MIT License for codebase components.
+## Tests
+
+```bash
+cd frontend && npm test && npm run lint && npx tsc --noEmit     # 34 tests
+cd backend  && pytest tests/                                    # 367 pass, 1 skipped
+```
+
+<sub>Counts from 23 December 2026. Two backend test files need PyTorch and run only on GitHub.</sub>
+
+## Publish it
+
+```bash
+cd frontend
+npm run build:cloudflare
+npm run deploy:cloudflare
+```
+
+The Worker needs two secrets, `DATABASE_URL` and `SITE_SECRET`. More in [Hosting on Cloudflare](docs/development/ENVIRONMENT_VARIABLES.md#hosting-on-cloudflare).
+
+<br />
+
+<div align="center">
+
+<img src="docs/branding/identity-logo.webp" alt="" width="60%" />
+
+**Know the rate before you buy.**
+
+Designed and built by **Dhruv** · [Portfolio](https://dhruv.vmdportfolio.workers.dev) · [GitHub](https://github.com/Dhruv-vm)
+
+<sub>© 2026 Dhruv. No licence file is included yet, so please ask before reusing the code, the logo or the artwork.</sub>
+
+</div>

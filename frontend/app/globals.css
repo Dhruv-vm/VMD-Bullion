@@ -70,9 +70,9 @@ body {
   }
 }
 
-/* Gold bars from the logo, right way up and upside down, packed together like stock in a vault */
+/* Gold bars from the logo, right way up and upside down, packed together like stock in a vault. Written in here, so it is there without internet too. */
 @utility bar-pattern {
-  background-image: url("/brand/pattern-bars.svg");
+  background-image: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 width=%22624%22 height=%22540%22 viewBox=%220 0 624 540%22%3E%3Cpath fill=%22%236b1734%22 d=%22M-624 10h220l-84 250h-52zM-312 10h220l-84 250h-52zM0 10h220l-84 250h-52zM312 10h220l-84 250h-52zM-228 280h52l84 250h-220zM84 280h52l84 250h-220zM396 280h52l84 250h-220zM708 280h52l84 250h-220z%22/%3E%3Cpath fill=%22%23520c26%22 d=%22M-384 10h52l84 250h-220zM-72 10h52l84 250h-220zM240 10h52l84 250h-220zM552 10h52l84 250h-220zM-468 280h220l-84 250h-52zM-156 280h220l-84 250h-52zM156 280h220l-84 250h-52zM468 280h220l-84 250h-52z%22/%3E%3C/svg%3E");
   background-position: 50% 0;
   background-size: 312px 270px;
 
@@ -102,6 +102,24 @@ body {
   }
   80% {
     transform: translate(372px, 134px) rotate(30deg);
+  }
+}
+
+/* The bar on the offline page, hovering over the mould until the internet is back */
+.bar-waiting {
+  transform: translateY(-130px);
+
+  @media (prefers-reduced-motion: no-preference) {
+    animation: wait 2.4s cubic-bezier(0.45, 0, 0.55, 1) infinite alternate;
+  }
+}
+
+@keyframes wait {
+  from {
+    transform: translateY(-150px);
+  }
+  to {
+    transform: translateY(-105px);
   }
 }
 

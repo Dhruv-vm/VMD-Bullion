@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { applyLiveUpdates, applySnapshot, buildBoardGroups, changeSinceDayBefore, dayAndTime, dayName, dayRange, findMoves, grtRows, gstPercent, headline, isLive, isOutOfDate, newestCheck, newsLean, newsSides, rangePosition, rupees, shareRate, weightRows, type BoardRate, whyNoRateToday } from "./rate-board.ts";
+import { applyLiveUpdates, applySnapshot, believable, buildBoardGroups, changeSinceDayBefore, dayAndTime, dayName, dayRange, findMoves, grtRows, gstPercent, headline, isLive, isOutOfDate, newestCheck, newsLean, newsSides, rangePosition, rupees, shareRate, weightRows, type BoardRate, whyNoRateToday } from "./rate-board.ts";
 
 const rate = (over: Partial<BoardRate>): BoardRate => ({
   product_id: "world_gold", city_code: "ALL_INDIA", latest_price: 3595.39, currency: "USD",
@@ -167,4 +167,13 @@ test("says why there is no rate today: Sunday, still early, or a holiday", () =>
   assert.equal(whyNoRateToday(thursday, Date.parse("2026-12-25T11:15:00+05:30")), "none");
   assert.equal(whyNoRateToday(thursday, Date.parse("2026-12-27T09:00:00+05:30")), "sunday");
   assert.equal(whyNoRateToday(thursday, Date.parse("2026-12-28T00:30:00+05:30")), "early");
+});
+
+test("a live price far from the last saved one is not believed", () => {
+  const rate = (product_id: string, latest_price: number): BoardRate => ({ product_id, city_code: "ALL_INDIA", latest_price });
+  const saved = [rate("world_gold", 3600), rate("world_silver", 41)];
+  const kept = (gold: number, silver: number) => believable([rate("world_gold", gold), rate("world_silver", silver)], saved).map((r) => r.product_id);
+  assert.deepEqual(kept(3700, 47), ["world_gold", "world_silver"]);
+  assert.deepEqual(kept(4200, 60), []);
+  assert.equal(believable([rate("dollar", 92)], saved).length, 1);
 });
