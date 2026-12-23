@@ -8,6 +8,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 ## [Unreleased] - PR C: one-page live rates
 
 ### Added
+- **Today's 22K rate, first on the page**: worked out for 1, 8 (one pavan) and 10 grams, with silver for 1 gram and 1 kg, before and with 3% GST, and the change since the day before. Before the day's rate is out it says so instead of calling an old rate today's.
+- `/api/bullion/daily-rates`: MJDTA's last 22K gold and silver rate of each day. `previous_price` on the latest rates is the last *different* price, so it showed silver 5 rupees down on a day it had not moved.
+- **Day by day** beside the estimate: the last seven days' rate, change, the estimate made from what was known 30 minutes before, and that day's news count. `/api/predictions/next-rate` returns these as `days`, and `world_change_pct`.
 - **One-page live rates website**: buying, selling and today's high and low in one board, with the MJDTA rate, London fixes and world clocks beside it. A price flashes green or red when it changes.
 - **Live prices for every row** while the backend runs: world market, contract and 1 kg bar prices are now kept in memory from the live file it already read every 5 seconds for the city prices, and sent to open pages as `live_rates` events. Nothing extra is requested from KJPL or written to the database.
 - GRT Jewellers' rates beside the board, shown once some are stored.
@@ -15,7 +18,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 - **Next 22K rate estimate** (experimental, `/api/predictions/next-rate`): one-input ridge regression on the gap between the MJDTA rate and the world gold price, refitted on each request, shown with its walk-forward record. Separate from `EXPERIMENT_PROTOCOL_V1` and its ledger.
 - `age_display` on `/api/bullion/provider-rates` and `/api/bullion/provider-comparison` quotes.
 
-- **News panel**: headlines from the last two days that could move gold, split into up and down. `/api/news/live-signal` now also returns `last_collected_at`.
+- **News panel**: headlines from the last 24 hours that could move gold, split into up and down. `/api/news/live-signal` now also returns `last_collected_at`.
 - **News test in the next-rate estimate**: the same model with and without news on the same rates. The estimate uses news only after 30 or more tests in which the average gain is more than twice its standard error.
 - The news collector is on again (it was switched off by hand after 2026-11-12). The Cloudflare timer starts it at 9:15 am, 2:45 pm and 8:45 pm IST.
 
@@ -24,6 +27,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 - The timer collects rates at 9:45, 10:15 and 10:45 am, 3:15 and 6:15 pm IST, whatever the earlier runs did. On 2026-12-23 MJDTA published at 10:09, after the 9:45 run, and the 10:15 backup skipped because that run had succeeded.
 - The estimate uses the live world price when the server is reading KJPL's feed.
 - A news source that stops answering is skipped for 10 minutes instead of being retried for all 11 topics, which made some runs take 10 minutes.
+
+- A price trend was tested as a second input to the estimate and left out: nine versions all missed by 3 to 7 rupees more.
 
 ### Removed
 - All ten tabs and the dark terminal theme. Overview, India bullion, rate sources and global markets repeated the board. News had collected once, and the vault and alerts were empty. The MJDTA shadow forecast, history, data monitor and settings screens went too. Their APIs, stored data and scheduled jobs are unchanged.

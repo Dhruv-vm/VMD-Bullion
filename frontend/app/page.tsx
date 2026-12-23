@@ -7,6 +7,7 @@ import { GrtPanel } from "../components/bullion/GrtPanel";
 import { LiveRateBoard } from "../components/bullion/LiveRateBoard";
 import { NewsPanel } from "../components/bullion/NewsPanel";
 import { NextRatePanel } from "../components/bullion/NextRatePanel";
+import { TodayRates } from "../components/bullion/TodayRates";
 
 export default function RatesPage() {
   const [rates, setRates] = useState<BoardRate[]>([]);
@@ -78,7 +79,9 @@ export default function RatesPage() {
                 </button>
               </div>
             ) : null}
-            <LiveRateBoard rates={rates} isConnected={!failed} aside={<GrtPanel />} />
+            <LiveRateBoard rates={rates} isConnected={!failed} aside={<GrtPanel />}>
+              <TodayRates rates={rates} />
+            </LiveRateBoard>
             <NextRatePanel />
             <NewsPanel />
           </>

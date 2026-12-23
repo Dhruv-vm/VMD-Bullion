@@ -12,6 +12,7 @@ from sqlalchemy.orm import Session
 import app.db.session as db_session
 from app.db.session import get_db
 from app.models.bullion import BullionLatestRate
+from app.services.daily_rates import get_daily_rates
 from app.services.bullion_service import (
     get_all_cities,
     get_latest_city_rates,
@@ -98,6 +99,15 @@ def get_single_city_rates(
 @router.get("/comparison")
 def get_bullion_city_comparison(db: Session = Depends(get_db)) -> dict[str, Any]:
     return get_city_comparison(db=db)
+
+
+@router.get("/daily-rates")
+def get_bullion_daily_rates(
+    days: int = Query(default=8, ge=2, le=60),
+    db: Session = Depends(get_db),
+) -> dict[str, list[dict[str, Any]]]:
+    """MJDTA's last 22K gold and silver rate of each day, newest first."""
+    return get_daily_rates(db, days)
 
 
 @router.get("/history")

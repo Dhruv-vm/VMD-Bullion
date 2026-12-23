@@ -26,6 +26,8 @@ interface LiveRateBoardProps {
   isConnected: boolean;
   /** More panels for the right-hand column. */
   aside?: React.ReactNode;
+  /** Shown between the page title and the live board. */
+  children?: React.ReactNode;
 }
 
 const CLOCKS: Array<[string, string]> = [
@@ -75,7 +77,7 @@ function useMoves(rates: BoardRate[]): Moves {
   return moves;
 }
 
-export function LiveRateBoard({ rates, isConnected, aside }: LiveRateBoardProps) {
+export function LiveRateBoard({ rates, isConnected, aside, children }: LiveRateBoardProps) {
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
     const timer = setInterval(() => setNow(Date.now()), 1000);
@@ -86,11 +88,6 @@ export function LiveRateBoard({ rates, isConnected, aside }: LiveRateBoardProps)
   const newest = useMemo(() => newestCheck(rates), [rates]);
   const moves = useMoves(rates);
   const live = isConnected && isLive(newest, now);
-  const gold = findRate(rates, "MJDTA_GOLD_22K");
-  const goldGst = findRate(rates, "MJDTA_GOLD_22K_GST");
-  const silver = findRate(rates, "MJDTA_SILVER");
-  const silverGst = findRate(rates, "MJDTA_SILVER_GST");
-  const published = parseTime(gold?.source_published_at);
 
   const renderRow = (row: BoardRow, i: number) => {
     const { rate, decimals } = row;
@@ -104,7 +101,7 @@ export function LiveRateBoard({ rates, isConnected, aside }: LiveRateBoardProps)
           <span className="block text-sm text-[#5A5548]">{row.unit}</span>
           {rate && old ? <span className="block text-sm font-medium text-[#9A3412]">Old price, from {dayAndTime(parseTime(rate.last_collected_at), now)}</span> : null}
           {range ? (
-            <span className="block text-sm tabular-nums text-[#5A5548] md:hidden">
+            <span className="block text-sm tabular-nums text-[#5A5548] lg:hidden">
               High {range.high}, low {range.low}
             </span>
           ) : null}
@@ -116,7 +113,7 @@ export function LiveRateBoard({ rates, isConnected, aside }: LiveRateBoardProps)
           {rate ? <Price value={rate.latest_price} decimals={decimals} move={move?.sell} old={old} /> : <span className="text-sm text-[#5A5548]">No rate yet</span>}
           {rate?.buy_price ? <span className="mt-1 block text-sm tabular-nums text-[#5A5548] sm:hidden">Buying {formatPrice(rate.buy_price, decimals)}</span> : null}
         </td>
-        <td className={`${cell} hidden whitespace-nowrap font-semibold tabular-nums md:table-cell`}>
+        <td className={`${cell} hidden whitespace-nowrap font-semibold tabular-nums lg:table-cell`}>
           {range ? (
             <>
               {range.high} <span className="font-normal text-[#8A8373]">|</span> {range.low}
@@ -131,49 +128,37 @@ export function LiveRateBoard({ rates, isConnected, aside }: LiveRateBoardProps)
 
   return (
     <section aria-labelledby="rate-board-title">
-      <div className="mb-5 flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <h1 id="rate-board-title" className="flex items-center gap-3 text-2xl font-bold sm:text-3xl">
-            <svg viewBox="0 0 36 36" className="h-10 w-10 shrink-0 bg-[#2B2110] text-[#D9BE74]" fill="currentColor" aria-hidden="true">
-              <path transform="translate(5 5) scale(.72)" d="M4 6 L12 28 L15 28 L20 14 L25 28 L28 28 L36 6 L31 6 L26.5 21 L22 8 L18 8 L13.5 21 L9 6 Z" />
-            </svg>
-            VMD Bullion
-          </h1>
-          <p className="mt-1 flex items-center gap-2 text-sm tabular-nums text-[#5A5548]">
-            {live ? <span className="h-2 w-2 rounded-full bg-[#1E7A34]" aria-hidden="true" /> : null}
-            {live && newest ? `Live from KJPL, updated ${exactTime(newest)}` : newest ? `Last checked ${dayAndTime(newest, now)}` : "No rates have been collected yet"}
-            {isConnected ? "" : ". Reconnecting to the rates server"}
-          </p>
-        </div>
-        <table className="w-full border border-[#C9A94F] text-center sm:w-auto">
-          <caption className="sr-only">Chennai jewellers&rsquo; rate per gram, before GST</caption>
-          <thead>
-            <tr className="border-b border-[#C9A94F] text-sm text-[#5C4310]">
-              <th scope="colgroup" colSpan={2} className="px-5 py-1.5 font-semibold">
-                MJDTA rate per gram, before GST
-                {published ? <span className="font-normal"> ({dayAndTime(published, now)})</span> : null}
-              </th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr className="text-xl font-bold tabular-nums">
-              <td className="border-r border-[#C9A94F] px-5 py-2">Gold 22K {gold ? formatPrice(gold.latest_price, 0) : "–"}</td>
-              <td className="px-5 py-2">Silver {silver ? formatPrice(silver.latest_price, 0) : "–"}</td>
-            </tr>
-          </tbody>
-        </table>
+      <div className="mb-5">
+        <h1 id="rate-board-title" className="flex items-center gap-3 text-2xl font-bold sm:text-3xl">
+          <svg viewBox="0 0 36 36" className="h-10 w-10 shrink-0 bg-[#2B2110] text-[#D9BE74]" fill="currentColor" aria-hidden="true">
+            <path transform="translate(5 5) scale(.72)" d="M4 6 L12 28 L15 28 L20 14 L25 28 L28 28 L36 6 L31 6 L26.5 21 L22 8 L18 8 L13.5 21 L9 6 Z" />
+          </svg>
+          VMD Bullion
+        </h1>
+        <p className="mt-1 flex items-center gap-2 text-sm tabular-nums text-[#5A5548]">
+          {live ? <span className="h-2 w-2 rounded-full bg-[#1E7A34]" aria-hidden="true" /> : null}
+          {live && newest ? `Live from KJPL, updated ${exactTime(newest)}` : newest ? `Last checked ${dayAndTime(newest, now)}` : "No rates have been collected yet"}
+          {isConnected ? "" : ". Reconnecting to the rates server"}
+        </p>
       </div>
 
-      <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_21rem]">
+      {children}
+
+      <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-6 xl:grid-cols-[minmax(0,1fr)_21rem]">
         <div>
           <table className="w-full border border-[#CFC8B8]">
-            <caption className="sr-only">Today&rsquo;s gold, silver and dollar rates from KJPL</caption>
+            <caption className="mb-3 text-left">
+              <span className="block text-xl font-bold">Live market prices</span>
+              <span className="block text-sm text-[#5A5548]">
+                What traders pay for gold and silver right now, from KJPL. For jewellery, use the 22K rate above.
+              </span>
+            </caption>
             <thead>
               <tr className={`text-sm sm:text-lg ${band}`}>
-                <th scope="col" className="px-3 py-3 text-left font-bold sm:px-5">Description</th>
+                <th scope="col" className="px-3 py-3 text-left font-bold sm:px-5">Item</th>
                 <th scope="col" className="hidden px-2 py-3 font-bold sm:table-cell">Buying rate</th>
                 <th scope="col" className="px-2 py-3 font-bold">Selling rate</th>
-                <th scope="col" className="hidden px-2 py-3 font-bold md:table-cell">High | low</th>
+                <th scope="col" className="hidden px-2 py-3 font-bold lg:table-cell">Today&rsquo;s high | low</th>
               </tr>
             </thead>
             {groups.map((group, g) => (
@@ -194,27 +179,6 @@ export function LiveRateBoard({ rates, isConnected, aside }: LiveRateBoardProps)
         </div>
 
         <div className="grid gap-5 md:grid-cols-2 xl:grid-cols-1">
-          <SidePanel title="MJDTA rate" note="Chennai jewellers’ rate, ₹ per gram">
-            <table className="w-full tabular-nums">
-              <thead className="text-sm text-[#5A5548]">
-                <tr>
-                  <th scope="col"><span className="sr-only">Metal</span></th>
-                  <th scope="col" className="pb-1 text-right font-medium">Before GST</th>
-                  <th scope="col" className="pb-1 text-right font-medium">With GST</th>
-                </tr>
-              </thead>
-              <tbody>
-                {([["Gold 22K", gold, goldGst], ["Silver", silver, silverGst]] as const).map(([label, net, gross]) => (
-                  <tr key={label} className="border-t border-[#DDD7C9]">
-                    <th scope="row" className="py-2 text-left font-medium">{label}</th>
-                    <td className="py-2 text-right text-lg font-bold">{net ? formatPrice(net.latest_price, 0) : "–"}</td>
-                    <td className="py-2 text-right text-lg font-bold">{gross ? formatPrice(gross.latest_price, 2) : "–"}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </SidePanel>
-
           <SidePanel title="London fix (LBMA)" note="$ per ounce, the latest KJPL shows">
             <PriceList
               rows={LONDON_FIXES.map(([id, label]) => {
@@ -226,7 +190,7 @@ export function LiveRateBoard({ rates, isConnected, aside }: LiveRateBoardProps)
 
           {aside}
 
-          <section aria-label="World clocks" className="grid grid-cols-3 border border-[#CFC8B8] bg-[#F7F5F0] text-center md:col-span-2 xl:col-span-1">
+          <section aria-label="World clocks" className="grid grid-cols-3 border border-[#CFC8B8] bg-[#F7F5F0] text-center self-start">
             {CLOCKS.map(([city, zone]) => (
               <div key={city} className="border-l border-[#DDD7C9] px-2 py-3 first:border-l-0">
                 <div className="text-sm text-[#5A5548]">{city}</div>
