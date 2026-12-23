@@ -1,54 +1,18 @@
 import { type NextRequest, NextResponse } from "next/server";
-import { TRAP_PATH, isRefusedBot, isTrapped, trap } from "./lib/server/bots";
-import { COOKIE, PASS_SECONDS, isFromThisSite, isPass, isWithinLimit, makePass } from "./lib/server/guard";
+import { judge } from "./lib/server/gate";
+import { host } from "./lib/server/runtime";
 
-// One open page asks about 13 times a minute
-const PER_VISITOR = 90;
-const PER_ADDRESS = 600;
-const PAGES_PER_ADDRESS = 120;
-
-/** The visitor's address. A host sets it in its own header (CLIENT_IP_HEADER, such as cf-connecting-ip on Cloudflare). */
-function addressOf(request: NextRequest): string {
-  const own = process.env.CLIENT_IP_HEADER && request.headers.get(process.env.CLIENT_IP_HEADER);
-  return own || request.headers.get("x-forwarded-for")?.split(",").at(-1)?.trim() || "unknown";
-}
-
-const refuse = (status: number, message: string) =>
-  NextResponse.json({ error: message }, { status, headers: { "Cache-Control": "no-store", ...(status === 429 ? { "Retry-After": "60" } : {}) } });
-
+/** Guards the page and its API. The rules are in lib/server/gate.ts. */
 export function proxy(request: NextRequest) {
-  const { pathname } = request.nextUrl;
-  const agent = request.headers.get("user-agent") ?? "";
-  const address = addressOf(request);
-  const pass = request.cookies.get(COOKIE)?.value;
-
-  const visitor = `${address} ${agent}`;
-  if (pathname === TRAP_PATH) trap(visitor);
-  if (isRefusedBot(agent) || isTrapped(visitor)) return refuse(403, "Automated access is not allowed");
-
-  if (pathname.startsWith("/api/")) {
-    if (!isWithinLimit(`api ${address}`, PER_ADDRESS)) return refuse(429, "Too many requests");
-    if (!isFromThisSite(request.headers)) return refuse(403, "Not available");
-    if (pathname !== "/api/session") {
-      if (!pass || !isPass(pass, agent)) return refuse(401, "Not available");
-      if (!isWithinLimit(`pass ${pass}`, PER_VISITOR)) return refuse(429, "Too many requests");
-      return NextResponse.next();
-    }
-  } else if (!isWithinLimit(`page ${address}`, PAGES_PER_ADDRESS)) {
-    return refuse(429, "Too many requests");
-  }
-
+  // On Cloudflare worker/index.ts has already asked, and asking twice would count each visit twice. It also answers the
+  // API itself, so an API request that gets this far came by a trick address and is turned away.
+  if (host().RATES) return request.nextUrl.pathname.startsWith("/api/") ? new NextResponse(null, { status: 404 }) : NextResponse.next();
+  const isHttps = request.nextUrl.protocol === "https:" || request.headers.get("x-forwarded-proto") === "https";
+  const verdict = judge(request.nextUrl.pathname, request.headers, isHttps);
+  if ("refusal" in verdict) return verdict.refusal;
   const response = NextResponse.next();
-  if (!pass || !isPass(pass, agent)) {
-    response.cookies.set(COOKIE, makePass(agent), {
-      httpOnly: true,
-      sameSite: "strict",
-      secure: request.nextUrl.protocol === "https:" || request.headers.get("x-forwarded-proto") === "https",
-      maxAge: PASS_SECONDS,
-      path: "/",
-    });
-  }
+  if (verdict.cookie) response.headers.append("Set-Cookie", verdict.cookie);
   return response;
 }
 
-export const config = { matcher: ["/", "/api/:path*", "/rates-export"] };
+export const config = { matcher: ["/", "/share-card", "/api/:path*", "/rates-export"] };

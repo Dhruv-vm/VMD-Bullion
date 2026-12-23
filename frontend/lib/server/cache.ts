@@ -1,41 +1,31 @@
 interface Entry {
   value?: unknown;
   at: number;
-  pending?: Promise<unknown>;
+  loadingSince: number;
 }
 
-// On globalThis, so the warm-up at start and every page share one copy
 const store: Map<string, Entry> = ((globalThis as { vmdCache?: Map<string, Entry> }).vmdCache ??= new Map());
+const LOADING_MS = 10_000;
 
 /**
- * One copy of each answer for all visitors, so a thousand open pages ask the backend no more often than one.
- * - younger than `freshMs`: the copy is used
- * - younger than `usableMs`: the copy is used, and a newer one is fetched behind it
- * - older, or none: waits for a new one, and falls back to the old copy if that fails
+ * One copy of each answer for all visitors, so a thousand open pages ask the source no more often than one.
+ * Once the copy is older than `freshMs` one visitor's request fetches a new one; the others meanwhile get the old copy, and
+ * so does everyone if the fetch fails. Promises are never shared: Cloudflare does not let one request wait for another's.
  */
-export async function cached<T>(key: string, freshMs: number, usableMs: number, load: () => Promise<T>): Promise<{ value: T; at: number }> {
+export async function cached<T>(key: string, freshMs: number, load: () => Promise<T>): Promise<{ value: T; at: number }> {
   let entry = store.get(key);
-  if (!entry) store.set(key, (entry = { at: 0 }));
-  const current = entry;
-  const age = Date.now() - current.at;
-  if (current.value === undefined || age >= freshMs) {
-    current.pending ??= load()
-      .then((value) => {
-        current.value = value;
-        current.at = Date.now();
-      })
-      .finally(() => {
-        current.pending = undefined;
-      });
-    if (current.value === undefined || age >= usableMs) {
-      try {
-        await current.pending;
-      } catch (error) {
-        if (current.value === undefined) throw error;
-      }
-    } else {
-      current.pending.catch(() => {});
-    }
+  if (!entry) store.set(key, (entry = { at: 0, loadingSince: 0 }));
+  const now = Date.now();
+  const has = entry.value !== undefined;
+  if (has && (now - entry.at < freshMs || now - entry.loadingSince < LOADING_MS)) return { value: entry.value as T, at: entry.at };
+  entry.loadingSince = now;
+  try {
+    entry.value = await load();
+    entry.at = Date.now();
+  } catch (error) {
+    if (entry.value === undefined) throw error;
+  } finally {
+    entry.loadingSince = 0;
   }
-  return { value: current.value as T, at: current.at };
+  return { value: entry.value as T, at: entry.at };
 }

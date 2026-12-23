@@ -8,11 +8,21 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 ## [Unreleased] - PR C: one-page live rates
 
 ### Added
+- **The website on Cloudflare** (Cloudflare Worker `vmd-bullion`), without the Python backend. A timer keeps one copy of the rates, news and estimate after each collection, so visits never reach the database. The estimate gives the same results as `next_rate_model.py` on the same data.
+- **Days without a rate**: the page says whether it is Sunday, still early, or a day with no new rate such as a holiday, and says when the markets are closed instead of calling old prices live.
+- **Offline page**: shown when a device has no internet, with the last 22K rate it saw and the day that rate was set. No prices are kept to be shown as current.
+- **"Page not found" and error pages** in the brand, which check the visitor's internet and say whether that is the trouble.
+- Security: Next.js 16.5.3 (16.3.5 had known holes, one critical), a content security policy, HTTPS only, request limits counted by Cloudflare, and only GET and HEAD on pages.
+
+### Changed
+- The estimate is now in plain words: the guess, why, how close it was on past days, and how far to trust it.
+- **Share picture and button**: a shared link shows a card with the 22K rate at that moment, drawn on the server from the current rate, and "Share today's rate" in the footer opens the phone's share menu or copies the text. The old WhatsApp buttons are gone.
+- Prices are never filled in with a guess: the older XGBoost route now answers with an error if a price is missing, and the GST percent is worked out from the published rates.
 - **One private API for the website** (`/api/site`, `/api/site/live`): the page is built on the server with everything in it, and the browser talks only to the website. Replies carry no supplier names, source links or internal ids. One shared copy serves all visitors, so more visitors don't mean more backend or database reads.
 - **Protection against copying**: the API needs a signed 12-hour pass that the page hands out, and a request from the site's own page; requests are limited per visitor and per address. AI bots and scraping tools are refused by name, robots.txt tells them so, and a hidden link blocks whatever ignores it. This raises the effort; it cannot make a public page impossible to copy.
 - **Visit counting** with Cloudflare Web Analytics, which sets no cookies. Off until `CF_ANALYTICS_TOKEN` is set.
 - **Footer** with the giant logo, whose bar drops in when it comes into view.
-- **Phone**: the gold bar hangs from the top of the screen and holds today's rate, a menu along the bottom, a WhatsApp share button, a home-screen app icon, and the five cities' bar prices in one row while they are the same.
+- **Phone**: the gold bar hangs from the top of the screen and holds today's rate, a menu along the bottom, a home-screen app icon, and the five cities' bar prices in one row while they are the same.
 - **Animated logo** as the opening (once per visit) and as the loader while the server is still fetching.
 - `/api/bullion/live-rates`: the moving prices from memory, without a database read.
 - **New brand and page design**: the VMD Bullion logo, maroon and turmeric gold, and a "How much gold?" calculator on a gold bar that echoes the logo. The last seven rates as a line, and each live price placed between its low and high of the day.

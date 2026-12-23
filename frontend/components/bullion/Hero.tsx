@@ -11,12 +11,15 @@ import {
   dayName,
   exactTime,
   findRate,
+  gstPercent,
   isLive,
   newestCheck,
   parseTime,
   rupees,
-  shareLink,
+  whyNoRateToday,
 } from "../../lib/rate-board";
+import type { LiveData } from "../../lib/site";
+import { BigPrice } from "./BigPrice";
 import { wrap } from "./Section";
 import { SECTIONS } from "./SectionNav";
 
@@ -27,9 +30,14 @@ const WEIGHTS: Array<[number, string]> = [
   [50, "50 g"],
 ];
 
-const goldFocus = "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold";
+/** Holidays aren't in a list that could go out of date: the page goes by whether a rate came. */
+const WAITING = {
+  early: "Today’s isn’t out yet. The Chennai jewellers’ association (MJDTA) usually sets it by about 10:15 am.",
+  sunday: "The Chennai jewellers’ association (MJDTA) sets no rate on Sundays. The next one is due on Monday morning.",
+  none: "The Chennai jewellers’ association (MJDTA) has set no new rate today, as happens on holidays. This page changes by itself when it does.",
+};
 
-function LiveStatus({ rates, isConnected, serverNow }: { rates: BoardRate[]; isConnected: boolean; serverNow: number }) {
+function LiveStatus({ rates, market, isConnected, serverNow }: Pick<HeroProps, "rates" | "market" | "isConnected"> & { serverNow: number }) {
   const [now, setNow] = useState(serverNow);
   useEffect(() => {
     const timer = setInterval(() => setNow(Date.now()), 1000);
@@ -37,11 +45,12 @@ function LiveStatus({ rates, isConnected, serverNow }: { rates: BoardRate[]; isC
   }, []);
   const newest = newestCheck(rates);
   const live = isConnected && isLive(newest, now);
+  const shut = live && market?.open === false;
   return (
     <p className="flex items-center gap-2 text-sm tabular-nums text-ivory/85">
-      {live ? <span className="h-2 w-2 shrink-0 rounded-full bg-gold" aria-hidden="true" /> : null}
+      {live && !shut ? <span className="h-2 w-2 shrink-0 rounded-full bg-gold" aria-hidden="true" /> : null}
       <span>
-        {live && newest ? `Live market prices, ${exactTime(newest)}` : newest ? `Last checked ${dayAndTime(newest, now)}` : "No rates have been collected yet"}
+        {shut ? `Markets are closed${market?.movedAt ? `. Prices last moved ${dayAndTime(market.movedAt, now)}` : ""}` : live && newest ? `Live market prices, ${exactTime(newest)}` : newest ? `Last checked ${dayAndTime(newest, now)}` : "No rates have been collected yet"}
         {isConnected ? "" : ". Reconnecting"}
       </span>
     </p>
@@ -49,7 +58,7 @@ function LiveStatus({ rates, isConnected, serverNow }: { rates: BoardRate[]; isC
 }
 
 /** What a chosen weight costs, on the gold bar. */
-function WeightCost({ rate, gst }: { rate: number; gst: number | null }) {
+function WeightCost({ rate, gst, percent }: { rate: number; gst: number | null; percent: string }) {
   const [text, setText] = useState("8");
   const grams = Number(text);
   const valid = text.trim() !== "" && Number.isFinite(grams) && grams > 0 && grams <= 100_000;
@@ -82,8 +91,8 @@ function WeightCost({ rate, gst }: { rate: number; gst: number | null }) {
       <div className="mt-5" aria-live="polite">
         {valid ? (
           <>
-            <p className="font-display text-[2.75rem] font-bold leading-none tracking-tight text-gold lg:text-4xl lg:text-maroon">{rupees(rate * grams)}</p>
-            {gst ? <p className="mt-2 text-lg font-medium">{rupees(gst * grams)} with 3% GST</p> : null}
+            <p className="font-display text-[2.75rem] font-bold leading-none tracking-tight text-gold lg:text-4xl lg:text-maroon"><BigPrice text={rupees(rate * grams)} /></p>
+            {gst ? <p className="mt-2 text-lg font-medium">{rupees(gst * grams)} with {percent} GST</p> : null}
           </>
         ) : (
           <p className="text-lg font-medium">Type a weight above 0 grams.</p>
@@ -97,10 +106,11 @@ interface HeroProps {
   rates: BoardRate[];
   daily: Record<string, DailyRate[]>;
   now: number;
+  market: LiveData["market"];
   isConnected: boolean;
 }
 
-export function Hero({ rates, daily, now, isConnected }: HeroProps) {
+export function Hero({ rates, daily, now, market, isConnected }: HeroProps) {
   const gold = findRate(rates, "rate_22k");
   const gst = findRate(rates, "rate_22k_gst");
   const published = parseTime(gold?.source_published_at);
@@ -109,7 +119,6 @@ export function Hero({ rates, daily, now, isConnected }: HeroProps) {
   const since = change ? dayName(change.date, now) : "";
   const moved = change ? Math.round(change.amount) : 0;
 
-  const share = shareLink(rates);
   const isToday = day === "Today" || !gold;
 
   return (
@@ -127,7 +136,7 @@ export function Hero({ rates, daily, now, isConnected }: HeroProps) {
               {gold ? (
                 <>
                   <p className="mt-3 font-display text-[clamp(3rem,16.4vw,7rem)] font-bold leading-none tracking-[-0.05em] lg:text-[5.25rem] lg:tracking-[-0.04em] xl:text-[6.5rem]">
-                    {rupees(gold.latest_price)}
+                    <BigPrice text={rupees(gold.latest_price)} />
                   </p>
                   <p className="mt-4 text-xl font-medium sm:text-2xl lg:mt-5">
                     for 1 gram<span className="max-lg:hidden">{change ? ", " : ""}</span>
@@ -149,27 +158,17 @@ export function Hero({ rates, daily, now, isConnected }: HeroProps) {
               <p className="max-w-[52ch] text-ivory/85 lg:mt-4">
                 {day === "Today"
                   ? `Set at ${clockTime(published, "Asia/Kolkata")} today by the Chennai jewellers’ association (MJDTA). Shops add making charges.`
-                  : `This rate is from ${day === "Yesterday" ? "yesterday" : day}. The Chennai jewellers’ association (MJDTA) hasn’t given a new one yet. It usually does by about 10:15 am, except on Sundays.`}
+                  : `This is the rate from ${day === "Yesterday" ? "yesterday" : day}. ${WAITING[whyNoRateToday(published, now) ?? "early"]}`}
               </p>
             ) : null}
-            <div className="mt-5 flex flex-wrap items-center gap-x-6 gap-y-4 max-lg:justify-center lg:mt-6">
-              {share ? (
-                <a
-                  href={share}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className={`inline-flex min-h-12 items-center border-2 border-gold px-5 font-semibold text-gold hover:bg-gold hover:text-maroon ${goldFocus}`}
-                >
-                  Share on WhatsApp
-                </a>
-              ) : null}
-              <LiveStatus rates={rates} isConnected={isConnected} serverNow={now} />
+            <div className="mt-4 flex max-lg:justify-center lg:mt-6">
+              <LiveStatus rates={rates} market={market} isConnected={isConnected} serverNow={now} />
             </div>
           </div>
         </div>
         {gold ? (
           <div className="mt-10 border-t border-gold/40 lg:mt-0 lg:border-t-0 lg:pb-16">
-            <WeightCost rate={gold.latest_price} gst={gst?.latest_price ?? null} />
+            <WeightCost rate={gold.latest_price} gst={gst?.latest_price ?? null} percent={gstPercent(gold, gst)} />
           </div>
         ) : null}
       </div>

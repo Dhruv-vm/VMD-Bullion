@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { applyLiveUpdates, applySnapshot, buildBoardGroups, changeSinceDayBefore, dayAndTime, dayName, dayRange, findMoves, grtRows, headline, isLive, isOutOfDate, newestCheck, newsLean, newsSides, rangePosition, rupees, shareText, weightRows, type BoardRate } from "./rate-board.ts";
+import { applyLiveUpdates, applySnapshot, buildBoardGroups, changeSinceDayBefore, dayAndTime, dayName, dayRange, findMoves, grtRows, gstPercent, headline, isLive, isOutOfDate, newestCheck, newsLean, newsSides, rangePosition, rupees, shareRate, weightRows, type BoardRate, whyNoRateToday } from "./rate-board.ts";
 
 const rate = (over: Partial<BoardRate>): BoardRate => ({
   product_id: "world_gold", city_code: "ALL_INDIA", latest_price: 3595.39, currency: "USD",
@@ -147,8 +147,24 @@ test("cities with one price share a row, and split again when a price differs", 
   assert.equal(bars([12777, 12777, 12780, 12777, 12777]).length, 5);
 });
 
-test("the shared message has the rate for a gram and a sovereign", () => {
-  const text = shareText(11560, 11906.8, "23 December 2026");
-  assert.match(text, /23 December 2026: ₹11,560 per gram/);
-  assert.match(text, /₹92,480, or ₹95,254 with 3% GST/);
+test("a shared rate carries the day it was set, not today", () => {
+  const gold = rate({ product_id: "rate_22k", latest_price: 11600, source_published_at: "2026-12-23T19:00:00Z" });
+  assert.deepEqual(shareRate([gold]), { price: "₹11,600", day: "24 December", date: "2026-12-24" });
+  assert.equal(shareRate([]), null);
+});
+
+test("GST is worked out from the prices", () => {
+  assert.equal(gstPercent(rate({ latest_price: 11560 }), rate({ latest_price: 11906.8 })), "3%");
+  assert.equal(gstPercent(rate({ latest_price: 10000 }), rate({ latest_price: 10500 })), "5%");
+  assert.equal(gstPercent(undefined, undefined), "");
+});
+
+test("says why there is no rate today: Sunday, still early, or a holiday", () => {
+  const thursday = Date.parse("2026-12-24T10:05:00+05:30");
+  assert.equal(whyNoRateToday(thursday, Date.parse("2026-12-24T23:50:00+05:30")), null);
+  assert.equal(whyNoRateToday(thursday, Date.parse("2026-12-25T00:10:00+05:30")), "early");
+  assert.equal(whyNoRateToday(thursday, Date.parse("2026-12-25T11:14:00+05:30")), "early");
+  assert.equal(whyNoRateToday(thursday, Date.parse("2026-12-25T11:15:00+05:30")), "none");
+  assert.equal(whyNoRateToday(thursday, Date.parse("2026-12-27T09:00:00+05:30")), "sunday");
+  assert.equal(whyNoRateToday(thursday, Date.parse("2026-12-28T00:30:00+05:30")), "early");
 });

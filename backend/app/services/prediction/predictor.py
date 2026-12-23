@@ -116,20 +116,21 @@ def get_prediction_status(db=None) -> dict:
         direction_model = xgb.XGBClassifier()
         direction_model.load_model(str(DIRECTION_MODEL_PATH))
 
+        # A missing price raises KeyError and ends in the error answer below. Never fill one in with a guess.
         feature_values = {
-            "usdinr": market.get("usdinr", 95.0),
-            "xauusd": market.get("xauusd", 4000.0),
-            "xagusd": market.get("xagusd", 54.0),
+            "usdinr": market["usdinr"],
+            "xauusd": market["xauusd"],
+            "xagusd": market["xagusd"],
             "usdinr_return_1d": market.get("usdinr_change_24h", 0.0),
             "xauusd_return_1d": market.get("xauusd_change_24h_pct", 0.0),
             "xagusd_return_1d": 0.0,
-            "gold_global_inr_per_gram": derived.get("global_gold_inr_per_gram", 12300.0),
-            "silver_global_inr_per_gram": derived.get("global_silver_inr_per_gram", 165.0),
-            "gold_silver_ratio": derived.get("global_gold_silver_ratio", 74.0),
+            "gold_global_inr_per_gram": derived["global_gold_inr_per_gram"],
+            "silver_global_inr_per_gram": derived["global_silver_inr_per_gram"],
+            "gold_silver_ratio": derived["global_gold_silver_ratio"],
             "kjpl_gold_change_pct": kjpl.get("change_24h_pct", 0.0),
             "kjpl_silver_change_pct": 0.0,
-            "kjpl_global_premium_pct": derived.get("domestic_premium_pct", 6.5),
-            "kjpl_global_ratio": round(kjpl.get("gold_mjdta", 13100.0) / derived.get("global_gold_inr_per_gram", 12300.0), 4),
+            "kjpl_global_premium_pct": derived["domestic_premium_pct"],
+            "kjpl_global_ratio": round(kjpl["gold_mjdta"] / derived["global_gold_inr_per_gram"], 4),
         }
 
         X = pd.DataFrame([[feature_values[col] for col in FEATURE_COLUMNS]], columns=FEATURE_COLUMNS)

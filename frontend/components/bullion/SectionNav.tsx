@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
+import { BigPrice } from "./BigPrice";
 import { wrap } from "./Section";
 
 export const SECTIONS = [
@@ -29,7 +30,7 @@ export function SectionNav({ rateText }: { rateText: string | null }) {
   return (
     <nav aria-label="Sections" className="fixed inset-x-0 bottom-0 z-20 bg-maroon-deep pb-[env(safe-area-inset-bottom)] text-ivory lg:sticky lg:bottom-auto lg:top-0">
       <div className={`${wrap} flex items-center justify-between gap-8 px-0`}>
-        <p className="hidden font-display text-base font-bold tracking-tight lg:block">{rateText ? `22K ${rateText}` : null}</p>
+        <p className="hidden font-display text-base font-bold tracking-tight lg:block">{rateText ? <>22K <BigPrice text={rateText} /></> : null}</p>
         <ul className="grid flex-1 grid-cols-4 lg:flex lg:flex-none lg:gap-2">
           {SECTIONS.map(({ id, label }) => (
             <li key={id}>

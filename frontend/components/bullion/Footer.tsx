@@ -4,6 +4,7 @@ import React, { useEffect, useRef, useState } from "react";
 import { TRAP_LINK } from "../../lib/site";
 import { wrap } from "./Section";
 import { SECTIONS } from "./SectionNav";
+import { type ShareRate, ShareButton } from "./ShareButton";
 
 const link = "underline-offset-4 hover:text-gold hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold";
 
@@ -26,7 +27,7 @@ function GiantLogo({ isCast }: { isCast: boolean }) {
   );
 }
 
-export function Footer({ rateText, shareHref }: { rateText: string | null; shareHref: string | null }) {
+export function Footer({ rateText, share }: { rateText: string | null; share: ShareRate | null }) {
   const giant = useRef<HTMLDivElement>(null);
   const [isCast, setIsCast] = useState(false);
 
@@ -45,11 +46,7 @@ export function Footer({ rateText, shareHref }: { rateText: string | null; share
           <div>
             <p className="max-w-[16ch] text-balance font-display text-3xl font-bold leading-[1.1] tracking-tight sm:text-5xl">Know the rate before you buy.</p>
             {rateText ? <p className="mt-5 text-lg text-gold">22K gold is {rateText} a gram</p> : null}
-            {shareHref ? (
-              <a href={shareHref} target="_blank" rel="noopener noreferrer" className="mt-6 inline-flex min-h-12 items-center bg-gold px-5 font-semibold text-maroon hover:bg-ivory focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold">
-                Send it on WhatsApp
-              </a>
-            ) : null}
+            {share ? <ShareButton share={share} /> : null}
           </div>
           <nav aria-label="Footer">
             <h2 className="font-display text-base font-bold text-gold">On this page</h2>

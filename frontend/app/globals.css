@@ -1,8 +1,8 @@
 @import "tailwindcss";
 
 @theme inline {
-  --font-sans: var(--font-geist-sans);
-  --font-display: var(--font-unbounded);
+  --font-sans: "Geist Variable";
+  --font-display: "Unbounded";
 }
 
 /* Brand colours. Never put gold text on white or ivory: it is too pale to read. */
@@ -67,6 +67,41 @@ body {
 @media (prefers-reduced-motion: no-preference) {
   .footer-bar:not(.is-cast) {
     transform: translateY(-330px);
+  }
+}
+
+/* Gold bars from the logo, right way up and upside down, packed together like stock in a vault */
+@utility bar-pattern {
+  background-image: url("/brand/pattern-bars.svg");
+  background-position: 50% 0;
+  background-size: 312px 270px;
+
+  @media (width >= 64rem) {
+    background-size: 468px 405px;
+  }
+}
+
+/* The bar on the "not found" page: it falls, clips the mould and tips over beside it */
+.bar-missed {
+  transform-box: fill-box;
+  transform-origin: 50% 100%;
+  transform: translate(372px, 134px) rotate(24deg);
+
+  @media (prefers-reduced-motion: no-preference) {
+    animation: miss 1100ms cubic-bezier(0.3, 0, 0.3, 1) backwards;
+  }
+}
+
+@keyframes miss {
+  from {
+    transform: translate(150px, -480px) rotate(0);
+  }
+  45% {
+    transform: translate(150px, -120px) rotate(4deg);
+    animation-timing-function: cubic-bezier(0.3, 0, 0.6, 1);
+  }
+  80% {
+    transform: translate(372px, 134px) rotate(30deg);
   }
 }
 
