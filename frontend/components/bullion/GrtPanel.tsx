@@ -33,7 +33,12 @@ export function GrtPanel() {
   if (!data || rows.length === 0) return null;
   const checked = Math.max(...data.rates.map((r) => parseTime(r.observed_at) ?? 0));
   return (
-    <SidePanel title="GRT Jewellers" note={`₹ per gram, before GST and making charges. Checked ${dayAndTime(checked, data.loadedAt)}`}>
+    <SidePanel
+      title="GRT Jewellers"
+      note={`₹ per gram, before GST and making charges. Checked ${dayAndTime(checked, data.loadedAt)}`}
+      // In the two-column layout this tall panel sits beside the two short ones, so no gap is left next to it
+      className="md:col-start-2 md:row-span-2 md:row-start-1 xl:col-start-auto xl:row-span-1 xl:row-start-auto"
+    >
       <PriceList rows={rows.map((r) => ({ label: r.label, price: formatPrice(r.price, 0) }))} />
     </SidePanel>
   );
