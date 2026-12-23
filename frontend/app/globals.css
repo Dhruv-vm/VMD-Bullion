@@ -29,25 +29,104 @@ body {
 }
 
 /* The gold bar from the logo: wide at the top, set into the maroon */
-.gold-bar {
-  clip-path: polygon(0 0, 100% 0, 94% 100%, 6% 100%);
-}
+@utility gold-bar {
+  clip-path: polygon(0 0, 100% 0, 86% 100%, 14% 100%);
 
-@media (min-width: 64rem) {
-  .gold-bar {
-    clip-path: polygon(0 0, 100% 0, 86% 100%, 14% 100%);
+  @media (prefers-reduced-motion: no-preference) {
+    animation: lower-bar 900ms cubic-bezier(0.16, 1, 0.3, 1) backwards;
+    /* After the opening, on the first view of a visit */
+    animation-delay: 900ms;
+
+    .seen & {
+      animation-delay: 0ms;
+    }
   }
 }
 
-/* Lowered into place once, when the page opens */
+/* The darker gap the bar sits in, as in the logo */
+@utility mould {
+  position: relative;
+  isolation: isolate;
+  padding-bottom: 16px;
+
+  &::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    background: var(--color-maroon-deep);
+    clip-path: polygon(0 0, 100% 0, 88% 100%, 12% 100%);
+  }
+}
+
+/* The giant logo in the footer: its bar drops in when it comes into view */
+.footer-bar {
+  transition: transform 700ms cubic-bezier(0.22, 1.2, 0.36, 1);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .footer-bar:not(.is-cast) {
+    transform: translateY(-330px);
+  }
+}
+
+/* The opening and the loader: the same bar, lowered into the mould of the logo */
+@keyframes cast-once {
+  from {
+    transform: translateY(-420px);
+  }
+}
+
+@keyframes cast-loop {
+  0% {
+    transform: translateY(-420px);
+  }
+  45%,
+  80% {
+    transform: none;
+    opacity: 1;
+  }
+  100% {
+    transform: none;
+    opacity: 0;
+  }
+}
+
+@keyframes splash-out {
+  to {
+    opacity: 0;
+    visibility: hidden;
+  }
+}
+
+.splash {
+  animation: splash-out 300ms ease-in 850ms forwards;
+}
+
+.casting-once .bar {
+  animation: cast-once 600ms cubic-bezier(0.22, 1.2, 0.36, 1) 100ms backwards;
+}
+
+.casting-loop .bar {
+  animation: cast-loop 1500ms cubic-bezier(0.22, 1, 0.36, 1) infinite;
+}
+
+.seen .splash {
+  display: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .splash {
+    display: none;
+  }
+
+  .casting-loop .bar {
+    animation: none;
+  }
+}
+
 @keyframes lower-bar {
   from {
     transform: translateY(-100%);
-  }
-}
-
-@media (min-width: 64rem) and (prefers-reduced-motion: no-preference) {
-  .gold-bar {
-    animation: lower-bar 900ms cubic-bezier(0.16, 1, 0.3, 1);
   }
 }

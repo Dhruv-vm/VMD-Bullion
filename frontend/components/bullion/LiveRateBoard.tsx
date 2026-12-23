@@ -23,6 +23,8 @@ import { PriceList, SidePanel } from "./SidePanel";
 
 interface LiveRateBoardProps {
   rates: BoardRate[];
+  /** The server's time, to start the clocks from. */
+  now: number;
   /** More panels for the right-hand column. */
   aside?: React.ReactNode;
 }
@@ -34,9 +36,9 @@ const CLOCKS: Array<[string, string]> = [
 ];
 
 const LONDON_FIXES: Array<[string, string]> = [
-  ["LBMA_GOLD_AM_USD", "Gold, morning"],
-  ["LBMA_GOLD_PM_USD", "Gold, afternoon"],
-  ["LBMA_SILVER_USD", "Silver"],
+  ["london_gold_am", "Gold, morning"],
+  ["london_gold_pm", "Gold, afternoon"],
+  ["london_silver", "Silver"],
 ];
 
 const cell = "py-3 pl-2 text-right sm:pl-4";
@@ -88,8 +90,8 @@ function useMoves(rates: BoardRate[]): Moves {
   return moves;
 }
 
-export function LiveRateBoard({ rates, aside }: LiveRateBoardProps) {
-  const [now, setNow] = useState(() => Date.now());
+export function LiveRateBoard({ rates, now: serverNow, aside }: LiveRateBoardProps) {
+  const [now, setNow] = useState(serverNow);
   useEffect(() => {
     const timer = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(timer);
@@ -109,6 +111,7 @@ export function LiveRateBoard({ rates, aside }: LiveRateBoardProps) {
         <th scope="row" className="py-3 pr-2 text-left font-normal">
           <span className="block font-semibold sm:text-lg">{row.title}</span>
           <span className="block text-sm text-muted">{row.unit}</span>
+          {row.note ? <span className="block max-w-64 text-sm text-muted">{row.note}</span> : null}
           {rate && old ? <span className="block text-sm font-medium text-down">Old price, from {dayAndTime(parseTime(rate.last_collected_at), now)}</span> : null}
           {rate && range ? <div className="mt-2.5 max-w-52 lg:hidden"><DayRange rate={rate} range={range} /></div> : null}
         </th>
@@ -128,7 +131,7 @@ export function LiveRateBoard({ rates, aside }: LiveRateBoardProps) {
 
   return (
     <section aria-labelledby="live-title">
-      <SectionTitle id="live-title" note="What traders pay for gold and silver right now, from KJPL. For jewellery, use the 22K rate above.">
+      <SectionTitle id="live-title" note="What traders pay for gold and silver right now. For jewellery, use the 22K rate above.">
         Live market prices
       </SectionTitle>
       <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-x-16 gap-y-12 xl:grid-cols-[minmax(0,1fr)_20rem]">
@@ -154,12 +157,12 @@ export function LiveRateBoard({ rates, aside }: LiveRateBoardProps) {
           </table>
           <p className="mt-4 max-w-[75ch] text-sm text-muted">
             A price flashes green when it rises and red when it falls. Low and high for bars cover only this site&rsquo;s own
-            checks today; the others are KJPL&rsquo;s.
+            checks today.
           </p>
         </div>
 
         <div className="grid gap-10 md:grid-cols-2 xl:grid-cols-1">
-          <SidePanel title="London fix (LBMA)" note="$ per ounce, the latest KJPL shows">
+          <SidePanel title="London fix (LBMA)" note="$ per ounce, the latest set">
             <PriceList
               rows={LONDON_FIXES.map(([id, label]) => {
                 const rate = findRate(rates, id);
@@ -169,7 +172,14 @@ export function LiveRateBoard({ rates, aside }: LiveRateBoardProps) {
           </SidePanel>
           {aside}
           <SidePanel title="Time now">
-            <PriceList rows={CLOCKS.map(([city, zone]) => ({ label: city, price: clockTime(now, zone) }))} />
+            <dl className="grid grid-cols-3 gap-3">
+              {CLOCKS.map(([city, zone]) => (
+                <div key={city}>
+                  <dt className="text-sm text-muted">{city}</dt>
+                  <dd className="whitespace-nowrap font-semibold tabular-nums">{clockTime(now, zone)}</dd>
+                </div>
+              ))}
+            </dl>
           </SidePanel>
         </div>
       </div>

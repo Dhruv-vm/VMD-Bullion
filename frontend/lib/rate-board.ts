@@ -5,7 +5,7 @@ export interface BoardRate {
   city_code: string;
   latest_price: number;
   buy_price?: number | null;
-  currency: string;
+  currency?: string;
   source_published_at?: string | null;
   last_collected_at?: string | null;
   day_high?: number;
@@ -17,6 +17,7 @@ export interface BoardRow {
   key: string;
   title: string;
   unit: string;
+  note?: string;
   decimals: number;
   rate?: BoardRate;
 }
@@ -96,6 +97,21 @@ export function findRate(rates: BoardRate[], productId: string, cityCode?: strin
   return rates.find((r) => r.product_id === productId && (!cityCode || r.city_code === cityCode));
 }
 
+/** The 100 g bar in each city, or one row when every city has the same price, as it usually does. */
+function cityRows(rates: BoardRate[]): BoardRow[] {
+  const rows = CITIES.map(([code, name]) => ({
+    key: `bar_100g_${code}`,
+    title: `100 g bar, 999, ${name}`,
+    unit: "₹ per gram, 24K",
+    decimals: 2,
+    rate: findRate(rates, "bar_100g", code),
+  }));
+  const [first] = rows;
+  if (!first.rate || rows.some((r) => r.rate?.latest_price !== first.rate?.latest_price)) return rows;
+  const names = CITIES.map(([, name]) => name);
+  return [{ ...first, key: "bar_100g_ALL", title: "100 g bar, 999", note: `Same price in ${names.slice(0, -1).join(", ")} and ${names.at(-1)}` }];
+}
+
 export function buildBoardGroups(rates: BoardRate[]): BoardGroup[] {
   const row = (key: string, title: string, unit: string, decimals: number): BoardRow => ({
     key, title, unit, decimals, rate: findRate(rates, key),
@@ -105,31 +121,25 @@ export function buildBoardGroups(rates: BoardRate[]): BoardGroup[] {
       key: "world",
       title: "World market",
       rows: [
-        row("KJPL_SPOT_GOLD_USD", "Gold", "$ per ounce", 2),
-        row("KJPL_SPOT_SILVER_USD", "Silver", "$ per ounce", 2),
-        row("KJPL_SPOT_USDINR", "Dollar", "₹ per $1", 2),
+        row("world_gold", "Gold", "$ per ounce", 2),
+        row("world_silver", "Silver", "$ per ounce", 2),
+        row("dollar", "Dollar", "₹ per $1", 2),
       ],
     },
     {
       key: "contracts",
       title: "Indian contracts",
       rows: [
-        row("KJPL_GOLDDEC_INR_10G", "Gold", "₹ per 10 g", 0),
-        row("KJPL_SILVERDEC_INR_1KG", "Silver", "₹ per kg", 0),
+        row("contract_gold", "Gold", "₹ per 10 g", 0),
+        row("contract_silver", "Silver", "₹ per kg", 0),
       ],
     },
     {
       key: "bars",
       title: "Gold bars",
       rows: [
-        row("GOLD_1KG_9999", "1 kg bar, 99.99", "₹ per gram, 24K", 2),
-        ...CITIES.map(([code, name]) => ({
-          key: `GOLD_100G_999_${code}`,
-          title: `100 g bar, 999, ${name}`,
-          unit: "₹ per gram, 24K",
-          decimals: 2,
-          rate: findRate(rates, "GOLD_100G_999", code),
-        })),
+        row("bar_1kg", "1 kg bar, 99.99", "₹ per gram, 24K", 2),
+        ...cityRows(rates),
       ],
     },
   ];
@@ -156,7 +166,7 @@ export function newestCheck(rates: BoardRate[]): number | null {
   return times.length > 0 ? Math.max(...times) : null;
 }
 
-/** Collected in the last 30 seconds: KJPL's file is read every 5. */
+/** Collected in the last 30 seconds: the feed is read every 5. */
 export function isLive(newest: number | null, now: number): boolean {
   return newest !== null && now - newest < 30_000;
 }
@@ -203,7 +213,7 @@ export function weightRows(rate: BoardRate, gst: BoardRate | undefined, change: 
   }));
 }
 
-/** One check has no high or low, only a price. KJPL's own high and low come without a count. */
+/** One check has no high or low, only a price. A high and low from the market itself come without a count. */
 export function dayRange(rate: BoardRate | undefined, decimals: number): { high: string; low: string } | null {
   if (!rate || rate.day_high === undefined || rate.day_low === undefined || (rate.day_checks ?? 2) < 2) return null;
   return { high: formatPrice(rate.day_high, decimals), low: formatPrice(rate.day_low, decimals) };
@@ -221,12 +231,15 @@ export function rupees(value: number): string {
   return `₹${formatPrice(value, value < 1000 && !Number.isInteger(value) ? 2 : 0)}`;
 }
 
+/** Node and browsers can put different kinds of space before am and pm, which would make the two pages differ. */
+const plainSpaces = (text: string) => text.replace(/[\u00a0\u202f]/g, " ").toLowerCase();
+
 export function clockTime(time: number, timeZone: string): string {
-  return new Date(time).toLocaleTimeString("en-IN", { timeZone, hour: "numeric", minute: "2-digit" });
+  return plainSpaces(new Date(time).toLocaleTimeString("en-IN", { timeZone, hour: "numeric", minute: "2-digit" }));
 }
 
 export function exactTime(time: number): string {
-  return new Date(time).toLocaleTimeString("en-IN", { timeZone: "Asia/Kolkata" });
+  return plainSpaces(new Date(time).toLocaleTimeString("en-IN", { timeZone: "Asia/Kolkata" }));
 }
 
 export function dayAndTime(time: number | null, now: number): string {
@@ -290,6 +303,25 @@ export function newsLean(sides: NewsSide[]): string {
   const [up, down] = sides.map((s) => s.stories.length);
   if (up === down) return `Evenly split: ${up} up and ${down} down.`;
   return `More news points ${up > down ? "up" : "down"}: ${Math.max(up, down)} of the ${up + down} clear ${up + down === 1 ? "story" : "stories"}.`;
+}
+
+/** A short message with today's rate, for sharing. */
+export function shareText(rate: number, gst: number | null, day: string): string {
+  const lines = [
+    `22K gold in Chennai, ${day}: ${rupees(rate)} per gram`,
+    `1 sovereign (8 g): ${rupees(rate * 8)}${gst ? `, or ${rupees(gst * 8)} with 3% GST` : ""}`,
+    "Before making charges. MJDTA rate, from VMD Bullion.",
+  ];
+  return lines.join("\n");
+}
+
+/** Opens WhatsApp with today's rate ready to send. Null until there is a rate. */
+export function shareLink(rates: BoardRate[]): string | null {
+  const gold = findRate(rates, "rate_22k");
+  const published = parseTime(gold?.source_published_at);
+  if (!gold || published === null) return null;
+  const day = new Date(published).toLocaleDateString("en-IN", { timeZone: "Asia/Kolkata", day: "numeric", month: "long", year: "numeric" });
+  return `https://wa.me/?text=${encodeURIComponent(shareText(gold.latest_price, findRate(rates, "rate_22k_gst")?.latest_price ?? null, day))}`;
 }
 
 /** News feeds often repeat the paper's name at the end of the headline. */

@@ -101,6 +101,14 @@ def get_bullion_city_comparison(db: Session = Depends(get_db)) -> dict[str, Any]
     return get_city_comparison(db=db)
 
 
+@router.get("/live-rates")
+def get_bullion_live_rates() -> list[dict[str, Any]]:
+    """The moving prices held in memory, without touching the database. The website overlays them on the dashboard."""
+    from app.services.kjpl.live_rate_service import get_live_updates
+
+    return get_live_updates()
+
+
 @router.get("/daily-rates")
 def get_bullion_daily_rates(
     days: int = Query(default=8, ge=2, le=60),

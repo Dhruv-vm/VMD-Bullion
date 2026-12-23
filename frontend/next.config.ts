@@ -1,22 +1,22 @@
 import type { NextConfig } from "next";
 
-const backendOrigin =
-  process.env.BACKEND_API_URL ||
-  process.env.NEXT_PUBLIC_API_BASE_URL ||
-  (process.env.NODE_ENV === "development" ? "http://127.0.0.1:8000" : "");
-
 const nextConfig: NextConfig = {
-  async rewrites() {
-    if (!backendOrigin) return [];
-    const cleanOrigin = backendOrigin.replace(/\/+$/, "");
+  poweredByHeader: false,
+  // The development badge would sit on top of the phone menu
+  devIndicators: { position: "top-right" },
+  // Lets a phone on the same Wi-Fi open the development site. "Run VMD Bullion.command" sets it to this computer's address.
+  allowedDevOrigins: process.env.VMD_LAN_HOST ? [process.env.VMD_LAN_HOST] : [],
+  async headers() {
     return [
       {
-        source: "/api/:path*",
-        destination: `${cleanOrigin}/api/:path*`,
-      },
-      {
-        source: "/health",
-        destination: `${cleanOrigin}/health`,
+        source: "/:path*",
+        headers: [
+          { key: "X-Content-Type-Options", value: "nosniff" },
+          // Reserves the rights to text and data mining (W3C TDM Reservation Protocol)
+          { key: "TDM-Reservation", value: "1" },
+          { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
+          { key: "Content-Security-Policy", value: "frame-ancestors 'none'; base-uri 'self'; form-action 'self'" },
+        ],
       },
     ];
   },

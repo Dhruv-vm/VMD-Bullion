@@ -1,0 +1,54 @@
+import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
+
+/*
+ * Keeps the website's API for the website. It raises the effort needed to copy the prices in bulk; nothing can fully stop
+ * someone copying what a public page shows. For more, put a bot filter such as Cloudflare's in front when hosting.
+ */
+
+export const COOKIE = "vmd_pass";
+export const PASS_SECONDS = 12 * 60 * 60;
+
+const shared = globalThis as { vmdSecret?: string; vmdHits?: Map<string, { count: number; until: number }> };
+// Without SITE_SECRET a new one is made at each start; open pages then renew their pass by themselves
+const secret = () => (shared.vmdSecret ??= process.env.SITE_SECRET || randomBytes(32).toString("hex"));
+const hits = () => (shared.vmdHits ??= new Map());
+
+const sign = (text: string, agent: string) => createHmac("sha256", secret()).update(`${text}|${agent}`).digest("base64url");
+
+/** A signed pass that works for 12 hours and only in the browser it was given to. */
+export function makePass(agent: string, now = Date.now()): string {
+  const body = `${Math.floor(now / 1000) + PASS_SECONDS}.${randomBytes(9).toString("base64url")}`;
+  return `${body}.${sign(body, agent)}`;
+}
+
+export function isPass(pass: string | undefined, agent: string, now = Date.now()): boolean {
+  const match = /^(\d+)\.([\w-]+)\.([\w-]+)$/.exec(pass ?? "");
+  if (!match || Number(match[1]) * 1000 < now) return false;
+  const [given, wanted] = [Buffer.from(match[3]), Buffer.from(sign(`${match[1]}.${match[2]}`, agent))];
+  return given.length === wanted.length && timingSafeEqual(given, wanted);
+}
+
+/** True when a request comes from a page of this site, going by the headers browsers set themselves. */
+export function isFromThisSite(headers: Headers): boolean {
+  const site = headers.get("sec-fetch-site");
+  if (site) return site === "same-origin";
+  // Browsers leave that header out on plain http, such as the phone address on a home network
+  try {
+    return new URL(headers.get("referer") ?? "").host === headers.get("host");
+  } catch {
+    return false;
+  }
+}
+
+/** Counts a request. False once `key` has made more than `limit` in the current minute. */
+export function isWithinLimit(key: string, limit: number, now = Date.now()): boolean {
+  const all = hits();
+  if (all.size > 20_000) for (const [k, v] of all) if (v.until < now) all.delete(k);
+  const seen = all.get(key);
+  if (!seen || seen.until < now) {
+    all.set(key, { count: 1, until: now + 60_000 });
+    return true;
+  }
+  seen.count += 1;
+  return seen.count <= limit;
+}

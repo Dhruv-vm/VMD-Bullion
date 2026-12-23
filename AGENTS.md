@@ -71,7 +71,9 @@ Always adhere to standardized metallurgical and financial constants:
 
 ### Frontend (Next.js 16 + Tailwind CSS)
 - App router in `frontend/app/`.
-- One page with no tabs: today's 22K rate and a weight calculator (`Hero.tsx`), price by weight and the last seven rates, live KJPL prices, the next-rate estimate, then news. The first two are written for people who don't know the trade.
+- One page with no tabs: today's 22K rate and a weight calculator (`Hero.tsx`), price by weight and the last seven rates, live prices, the next-rate estimate, then news. The first two are written for people who don't know the trade.
+- The browser only ever calls the website's own API (`app/api/site`). `lib/server/site-data.ts` reads the backend and renames every field and product id; never send a backend reply, a supplier's name or a source link to the browser, and never add a rewrite to the backend. `proxy.ts` guards the API (pass, same site, limits, bots).
+- Headlines are untrusted text: sort them with fixed rules, show them as text, and never feed them to an AI that can act.
 - Brand colours and fonts are theme names in `app/globals.css` (`maroon`, `gold`, `ivory`, `font-display`). Never put gold text on white or ivory: it is too pale to read. Logo files are in `frontend/public/brand/`.
 - Clear freshness badges (`FRESH`, `DELAYED`, `STALE`) with timestamp annotations.
 - Interactive modals for data entry (Add Holding modal) with client-side validation for positive weights and prices.

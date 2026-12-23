@@ -1,39 +1,19 @@
-"use client";
-
-import React, { useEffect, useState } from "react";
-import { apiUrl } from "../../lib/api";
-import { poll } from "../../lib/poll";
-import { GrtRate, dayAndTime, formatPrice, grtRows, parseTime } from "../../lib/rate-board";
+import React from "react";
+import { dayAndTime, formatPrice } from "../../lib/rate-board";
+import type { SiteData } from "../../lib/site";
 import { PriceList, SidePanel } from "./SidePanel";
 
-const REFRESH_MS = 5 * 60_000;
-
-/** GRT's rates, which are read every 30 minutes. Hidden until there are some. */
-export function GrtPanel() {
-  const [data, setData] = useState<{ rates: GrtRate[]; loadedAt: number } | null>(null);
-
-  useEffect(
-    () =>
-      poll(async (signal) => {
-        const res = await fetch(apiUrl("/api/bullion/provider-rates?provider=grt"), { cache: "no-store", signal });
-        // When it fails, the last rates stay with their time
-        if (res.ok) setData({ rates: (await res.json()) as GrtRate[], loadedAt: Date.now() });
-        return res.ok;
-      }, REFRESH_MS),
-    []
-  );
-
-  const rows = grtRows(data?.rates ?? []);
-  if (!data || rows.length === 0) return null;
-  const checked = Math.max(...data.rates.map((r) => parseTime(r.observed_at) ?? 0));
+/** GRT's rates. Hidden until there are some. */
+export function GrtPanel({ grt, now }: { grt: SiteData["grt"]; now: number }) {
+  if (!grt) return null;
   return (
     <SidePanel
       title="GRT Jewellers"
-      note={`₹ per gram, before GST and making charges. Checked ${dayAndTime(checked, data.loadedAt)}`}
+      note={`₹ per gram, before GST and making charges. Checked ${dayAndTime(grt.checkedAt, now)}`}
       // In the two-column layout this tall panel sits beside the two short ones, so no gap is left next to it
       className="md:col-start-2 md:row-span-2 md:row-start-1 xl:col-start-auto xl:row-span-1 xl:row-start-auto"
     >
-      <PriceList rows={rows.map((r) => ({ label: r.label, price: formatPrice(r.price, 0) }))} />
+      <PriceList rows={grt.rows.map((r) => ({ label: r.label, price: formatPrice(r.price, 0) }))} />
     </SidePanel>
   );
 }
