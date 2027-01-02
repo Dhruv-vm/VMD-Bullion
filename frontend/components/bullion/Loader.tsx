@@ -33,7 +33,7 @@ export function Splash({ onlyOnReload = false }: { onlyOnReload?: boolean }) {
 
 /**
  * Runs before the first paint. On <html> it sets
- *   "seen"          coming back to the page within a visit, which skips the opening
+ *   "seen"          coming back to the page within a visit, or after the loader in public/offline.html, which skips the opening
  *   "again"         a reload: on a festival the logo opens the page then, and not the whole wish once more
  *   "opens-silver"  a link that opens in silver, or a reload while silver was chosen
  * A page reloaded near its top starts exactly at the top, with the whole bar in view. Further down, the browser keeps the place.
@@ -44,7 +44,7 @@ var isSilver=location.search.endsWith("-silver");
 if(isReload&&kept.vmdMetal)isSilver=kept.vmdMetal==="silver";
 if(!isReload)kept.removeItem("vmdMetal");
 if(isSilver)root.add("opens-silver");
-if(isReload)root.add("again");else if(kept.vmdSeen)root.add("seen");
+if(kept.vmdWaited){kept.removeItem("vmdWaited");root.add("seen")}else if(isReload)root.add("again");else if(kept.vmdSeen)root.add("seen");
 kept.vmdSeen=1;
 if(isReload&&kept.vmdPlace==="top"){
 history.scrollRestoration="manual";

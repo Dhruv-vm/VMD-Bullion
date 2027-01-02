@@ -5,6 +5,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ---
 
+## [1.0.3]
+
+- **A loading screen on slow internet.** On a phone or computer that has opened the site before, the logo and "Loading today's rates" show after 0.7 seconds, until the page is there.
+- **No internet** says so at once, and a Wi-Fi without internet says so after 20 seconds. Both open the rates by themselves when the internet is back.
+- **Our own error page.** When the site itself has a fault, or one connection asks for too many pages, people see a page with the logo that says so and tries again by itself. They saw a blank page or Cloudflare's before (`frontend/lib/server/trouble-page.ts`).
+- "Page not found" is no longer kept when it could not be made.
+- Logos and festival pictures are kept by the browser for a day.
+
 ## [1.0.2]
 
 - **Rates are checked at midday too**, every 15 minutes from 11:15 am to 1:45 pm, and copied to the site two minutes later. On 2 January the association changed the rate at 11:51 am, and the site showed the old one until 1:32 pm, because nothing was checked between 11:00 and 2:00.
