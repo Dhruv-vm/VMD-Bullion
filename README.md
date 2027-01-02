@@ -11,7 +11,7 @@ VMD Bullion turns a trade full of crowded price boards into one page anyone can 
 
 <br />
 
-<img alt="Version 1.0.1" src="https://img.shields.io/badge/Version-1.0.1-F4B223?style=flat-square&labelColor=5E0F2B" />
+<img alt="Version 1.0.2" src="https://img.shields.io/badge/Version-1.0.2-F4B223?style=flat-square&labelColor=5E0F2B" />
 <img alt="Next.js 16" src="https://img.shields.io/badge/Next.js-16-5E0F2B?style=flat-square&logo=nextdotjs&logoColor=FFF8EA" />
 <img alt="React 19" src="https://img.shields.io/badge/React-19-5E0F2B?style=flat-square&logo=react&logoColor=F4B223" />
 <img alt="TypeScript 5" src="https://img.shields.io/badge/TypeScript-5-5E0F2B?style=flat-square&logo=typescript&logoColor=F4B223" />
@@ -217,7 +217,7 @@ Found a hole? Write to the address in [`security.txt`](frontend/public/.well-kno
 ```mermaid
 flowchart LR
     subgraph collect["Collect, on a timer"]
-        T["Cloudflare timer<br/>34 rate checks, 3 news checks"] --> A["GitHub Actions<br/>Python collectors"]
+        T["Cloudflare timer<br/>45 rate checks, 3 news checks"] --> A["GitHub Actions<br/>Python collectors"]
         A --> DB[("Neon Postgres<br/>every rate kept")]
     end
     subgraph pour["Pour one copy"]
@@ -238,10 +238,10 @@ flowchart LR
     class S,G,U maroon
 ```
 
-- **Quick when it matters.** The morning rate is checked every 5 minutes from 9:20 to 11:00 am, and the afternoon one every half hour from 2:00 to 7:00 pm, Monday to Saturday.
+- **Quick when it matters.** The morning rate is checked every 5 minutes from 9:20 to 11:00 am, then every 15 minutes until 2:00 pm and every half hour until 7:00 pm, Monday to Saturday.
 - **One copy for everyone.** The database can sleep: a thousand visitors read it as often as one, which is not at all.
 - **Ready for a crowd.** The free plan answers 100,000 requests a day. Pictures, code and icons don't count, links from Instagram or WhatsApp share one ready page, and open pages ask for prices every 10 seconds on a quiet day and every 60 on a busy one.
-- **The page is ready before it is asked for.** Drawing it is the heavy part, so the timer draws it after each copy and visitors get the finished one.
+- **The page is ready before it is asked for.** Drawing it is the heavy part, so the timer draws it every 10 minutes, day and night, and visitors get the finished one.
 - **The share picture is hand-built.** The usual way of drawing it needs far more computing, so [`card.ts`](frontend/lib/server/card.ts) lays ready-made letters on a ready-made background in a few milliseconds.
 - **No supplier names reach the browser.** Every product is renamed on the server.
 
@@ -304,7 +304,7 @@ uvicorn app.main:app --reload --port 8000
 ## Tests
 
 ```bash
-cd frontend && npm test && npm run lint && npx tsc --noEmit     # 61 tests
+cd frontend && npm test && npm run lint && npx tsc --noEmit     # 67 tests
 cd backend  && pytest tests/                                    # more than 370 tests
 ```
 

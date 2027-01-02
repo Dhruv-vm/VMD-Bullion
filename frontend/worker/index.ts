@@ -6,6 +6,7 @@ import { keepPage, keptPage } from "../lib/server/kept-page";
 import { countRequest } from "../lib/server/pace";
 import { type Host, setHost } from "../lib/server/runtime";
 import { getLive, getSite, ratesSavedAt, saveSnapshot } from "../lib/server/site-data";
+import { jobAt } from "../lib/timer";
 
 /*
  * Where the site starts on Cloudflare. The free plan allows 10 ms of computing for a request, so the page's price checks
@@ -131,11 +132,17 @@ const worker = {
     return answer;
   },
 
-  /** After each collection: makes the copy every visitor reads. The times are in wrangler.jsonc. */
-  async scheduled(_event: unknown, env: Host, ctx: ExecutionContext): Promise<void> {
+  /** After each collection: makes the copy every visitor reads. Day and night: draws the page (lib/timer.ts). */
+  async scheduled(event: { scheduledTime?: number }, env: Host, ctx: ExecutionContext): Promise<void> {
     setHost(env);
-    const { at, board, news } = await saveSnapshot();
-    console.log(`Saved ${board.length} prices and ${news.stories.length} stories.`);
+    const job = jobAt(event.scheduledTime || Date.now());
+    if (job === "nothing") return;
+    let at: number;
+    if (job === "copy") {
+      const copy = await saveSnapshot();
+      at = copy.at;
+      console.log(`Saved ${copy.board.length} prices and ${copy.news.stories.length} stories.`);
+    } else at = await ratesSavedAt();
     // The rates are safe by now. If a page can't be drawn, visitors get theirs the slower way.
     if (!(await getLive()).ok) return;
     for (const metal of ["gold", "silver"] as const) {

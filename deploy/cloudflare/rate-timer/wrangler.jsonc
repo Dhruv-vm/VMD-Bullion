@@ -5,5 +5,5 @@
   "workers_dev": false,
   "observability": { "enabled": true },
   // UTC. One trigger covers every time in PLAN in worker.js, which ignores the rest
-  "triggers": { "crons": ["*/5 3,4,5,8,9,10,11,12,13,15 * * *"] }
+  "triggers": { "crons": ["*/5 3-13,15 * * *"] }
 }
