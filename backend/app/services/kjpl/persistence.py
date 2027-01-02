@@ -27,6 +27,8 @@ from app.services.kjpl.live_rate_service import is_non_persistent_city_feed, liv
 IST = ZoneInfo("Asia/Kolkata")
 # Never set source_published_at > observed_at for any VALID MJDTA observation (A3-FINAL-4).
 MJDTA_FUTURE_TOLERANCE = timedelta(0)
+# The supplier's clock can run a moment ahead of ours. A live price this little ahead is saved with our own time.
+LIVE_CLOCK_DIFFERENCE = timedelta(seconds=5)
 PROJECT_ROOT = Path(__file__).resolve().parent.parent.parent.parent.parent
 CITY_RATES_CSV = Path(os.environ.get("VMD_CITY_RATES_CSV", str(PROJECT_ROOT / "data/kjpl/city_rates.csv")))
 KJPL_RATES_CSV = Path(os.environ.get("VMD_KJPL_RATES_CSV", str(PROJECT_ROOT / "data/kjpl/kjpl_rates.csv")))
@@ -197,6 +199,13 @@ def persist_parsed_payload(
         if payload.source_updated_at is not None
         else None
     )
+    # One time covers the whole batch, so a batch holding any official rate keeps the strict check
+    if (
+        source_pub_utc is not None
+        and now_utc < source_pub_utc <= now_utc + LIVE_CLOCK_DIFFERENCE
+        and not any(r.rate_type == "MJDTA_BENCHMARK" for r in payload.city_rates)
+    ):
+        source_pub_utc = now_utc
     csv_rows_to_append: list[dict[str, Any]] = []
     item_logs: list[dict[str, Any]] = []
 

@@ -1,11 +1,11 @@
 <div align="center">
 
-<img src="docs/branding/banner.webp" alt="VMD Bullion: know the rate before you buy. Today's 22K gold rate in Chennai on a computer and a phone." width="100%" />
+<img src="docs/branding/banner.webp" alt="VMD Bullion: know the rate before you buy. Today's 22K gold rate on a computer and a phone." width="100%" />
 
 <br />
 <br />
 
-**Today's 22K gold rate in Chennai. Live prices. An honest guess at the next rate.**
+**Today's 22K gold rate. Live prices. An honest guess at the next rate.**
 
 VMD Bullion turns a trade full of crowded price boards into one page anyone can read: what gold is today, what your weight costs, where the market is moving, and how far to trust the forecast.
 
@@ -111,7 +111,7 @@ The same bar shape becomes the hero on a phone, the calculator on a computer, th
 <td width="50%" valign="top"><img src="docs/branding/icons/bars.svg" width="56" alt="" /><br /><b>Gold bars in five cities</b><br />Chennai, Bengaluru, Mumbai, Coimbatore and Hyderabad, in one row while they are the same.</td>
 </tr>
 <tr>
-<td width="50%" valign="top"><img src="docs/branding/icons/news.svg" width="56" alt="" /><br /><b>News that could move gold</b><br />The last 24 hours of headlines, split into "could push gold up" and "could push gold down".</td>
+<td width="50%" valign="top"><img src="docs/branding/icons/news.svg" width="56" alt="" /><br /><b>News that could move gold</b><br />The last 24 hours of headlines, split into "could push gold up" and "could push gold down", with the rest one click away.</td>
 <td width="50%" valign="top"><img src="docs/branding/icons/share.svg" width="56" alt="" /><br /><b>Share today's rate</b><br />A shared link carries a picture with the rate at that moment, drawn on the server. Nobody can change its price by editing the link.</td>
 </tr>
 </table>
@@ -130,7 +130,17 @@ The page never passes an old rate off as new.
 | **Markets shut** | "Markets are closed", with the time prices last moved |
 | **No internet** | No rate at all, until the device is back online |
 
-There is no list of holidays to keep up to date. The page goes by whether a rate came.
+The holiday message needs no list to keep up to date. The page goes by whether a rate came.
+
+### The bill, before the shop
+
+At the end of the page: type the weight and the shop's VA (making and wastage). The page shows the gold, the VA, 3% GST and what you pay: `rate x grams + VA % + GST`.
+
+### Festival banners
+
+<img src="docs/branding/festivals.webp" alt="The festival banners, each drawn from the gold bar in the logo" width="100%" />
+
+On 22 occasions in 2027, from Pongal and Holi to Independence Day and Deepavali, the site dresses up by itself: a greeting as it opens, a banner under the rate, a card once a day on phones and a wish on the shared picture. It all leaves at midnight in India. Every picture is drawn from the gold bar in the logo. The days are in `frontend/lib/festivals.ts`; most move every year, so the next year's are added each December.
 
 <sub>Screens are from the real site with the prices of 23 December 2026. The holiday screen is a rehearsal.</sub>
 
@@ -143,20 +153,24 @@ There is no list of holidays to keep up to date. The page goes by whether a rate
 
 <img src="docs/branding/showcase-estimate.webp" alt="The estimate: the guess, the likely range, past days with how far off each was, and its record" width="100%" />
 
-Chennai's rate follows the world gold price in rupees, but is set only once or twice a day. In between, the gap between the two drifts from its usual size, and the next rate tends to close it. That gap is the one input of a small ridge regression.
+Chennai's rate follows the world gold price in rupees, but is set only once or twice a day. In between, the gap between the two drifts from its usual size, and the next rate tends to close it. That gap is the one input of a small ridge regression, which makes half of the guess. The other half comes from the Indian price of a 1 kg gold bar, which already has the duty and local demand in it.
 
-| Tested on 41 past rates | Average miss for a gram |
+| Tested on 44 past rates | Average miss for a gram |
 |---|---|
-| Saying "no change" every time | ₹112 |
-| **This model** | **₹90** |
+| Saying "no change" every time | ₹107 |
+| World price only | ₹85 |
+| **This model** | **₹81** |
 
-It was right about up or down **28 times out of 39**.
+It was right about up or down **28 times out of 41**.
 
 - **No peeking.** Each past rate is predicted only from what was known 30 minutes before it came out.
+- **The bar price has to help.** It could be tested on 18 rates (₹57 against ₹67), which may still be luck. It is measured again after every rate and used only while it helps.
+- **No guess on Sundays**, because no rate comes out.
+- **Fresh prices count for more.** A past day whose world price was already hours old teaches the model less: half as much at 12 hours.
 - **Small on purpose.** With this little history, XGBoost did worse than guessing "no change", so it isn't used.
-- **News has to earn its place.** The same model runs with and without news. News joins only when its gain is clearly more than luck. So far it isn't, and the page says so.
+- **News has a small say, prices decide.** The day's stories can move the guess by at most 0.2%, about ₹23 a gram. Over 47 past rates that missed by ₹78.9 against ₹79.1 without it, so it is there but can't mislead. A bigger say made the guesses worse.
 
-<sub>Record as of 23 December 2026. The live page shows the current one. Method and rejected ideas: <a href="backend/app/services/prediction/next_rate_model.py"><code>next_rate_model.py</code></a>.</sub>
+<sub>Record as of 26 December 2026. The live page shows the current one. Method and rejected ideas: <a href="backend/app/services/prediction/next_rate_model.py"><code>next_rate_model.py</code></a>.</sub>
 
 <br />
 
@@ -198,7 +212,7 @@ Found a hole? Write to the address in [`security.txt`](frontend/public/.well-kno
 ```mermaid
 flowchart LR
     subgraph collect["Collect, on a timer"]
-        T["Cloudflare timer<br/>11 rate runs, 3 news runs"] --> A["GitHub Actions<br/>Python collectors"]
+        T["Cloudflare timer<br/>19 rate runs, 3 news runs"] --> A["GitHub Actions<br/>Python collectors"]
         A --> DB[("Neon Postgres<br/>every rate kept")]
     end
     subgraph pour["Pour one copy"]
@@ -220,6 +234,7 @@ flowchart LR
 ```
 
 - **One copy for everyone.** The database can sleep: a thousand visitors read it as often as one, which is not at all.
+- **Ready for a crowd.** The free plan answers 100,000 requests a day. Pictures, code and icons don't count, links from Instagram or WhatsApp share one ready page, and open pages ask for prices every 10 seconds on a quiet day and every 60 on a busy one.
 - **Light enough for a free plan.** Cloudflare allows 10 ms of computing for a request. A price check usually takes about 2.
 - **The share picture is hand-built.** The usual way of drawing it needs far more computing, so [`card.ts`](frontend/lib/server/card.ts) lays ready-made letters on a ready-made background in a few milliseconds.
 - **No supplier names reach the browser.** Every product is renamed on the server.
@@ -232,7 +247,7 @@ flowchart LR
 | **Hosting** | Cloudflare Workers, KV, timers and rate limits · built with vinext |
 | **Collectors** | Python on GitHub Actions, started on time by a Cloudflare timer |
 | **Data** | Neon Postgres · SQLAlchemy · Alembic |
-| **Estimate** | Ridge regression, written in Python and in TypeScript, checked against each other on the same data |
+| **Estimate** | Ridge regression, written in Python and in TypeScript, with the bar price on the website only |
 | **Research API** | FastAPI. The website doesn't need it |
 
 ## Project structure

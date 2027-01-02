@@ -8,17 +8,58 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 ## [Unreleased] - PR C: one-page live rates
 
 ### Added
+- **The rate stays in sight on a phone**: the gold bar shrinks as the page scrolls, down to a slim bar with the logo that stays at the top. A tap goes back up.
+- **Festival banner in a better place**: on a phone after everything about the rate, on a computer lower, so that the prices start in the first screenful.
+- **The jewellery bill is folded away on a phone** until it is asked for. A computer shows it open.
+- **White panels on the gold bar pattern** on a computer, in place of plain white.
+- **A new rate reaches the site sooner**: it is checked every 5 minutes from 9:20 to 11:00 am, and copied to the site two minutes after each check. It was every 10 minutes, and four. Afternoon checks now run every half hour from 2:00 to 7:00 pm; they started at 3:15.
+- **The page is ready before it is asked for.** Drawing it took 110 to 220 ms of computing on every fresh server, where the free plan allows 10. The timer now draws it after each copy of the rates and keeps it, and a fresh server only reads it. A page that is some minutes old asks for the newest prices as soon as it opens.
+- **A second early check** at 8:55 am, in case the one at 8:45 does not get through, as on 29 December.
+- **Visitors are counted** with Cloudflare Web Analytics, which sets no cookies. See them under Web Analytics in the Cloudflare dashboard.
+- **The news log** counts the new stories that were saved. It always said 0.
+- **sitemap.xml**, with the time the rate last changed, named in robots.txt.
+- **The estimate says what the news did to it**, in rupees.
+- **The main text comes sooner**: the page goes out without the loader when the prices are ready.
+- The "Live" sign no longer goes out on a busy day, when pages ask once a minute. Fixed versions of two packages (fflate, minimatch).
+- **Less on the page**: no city names, world clocks, second news list or repeated links. The bill says so while the VA is not added yet.
+- **No old rate after a phone has slept.** A page left open in a sleeping phone could go on showing an earlier day's rate as today's. Now it asks again at once on waking, covers a rate older than 15 minutes until the new one is there, opens afresh after 6 hours, and drops a request that hangs.
+- **Versions, going back, and backups.** Each publish is a numbered version, starting with 1.0.0, tested before and opened after. A broken one is undone by itself, and any earlier one can be put back in under a minute. The database is copied every night, proved by restoring it into a test database, and locked. How to: `docs/RUNBOOK.md`.
+- **Easier to read below the gold bar.** Each weight has a drawn coin or bar beside it. On phones and tablets the live prices are in three parts, World, India and Shops, instead of one long table; the green and red flash is the same. A gold scale leans to the side with more news. The jewellery bill looks like a shop's bill, with a big box to type the grams and VA in and one-tap buttons for the usual ones.
+- **News in the estimate, with a small say.** It can move the guess by at most 0.2%, about 23 rupees. Over 47 past rates that missed by 78.9 rupees against 79.1 without it; more say made it worse. The page shows how much today's news moved the guess.
+- **Gold / Silver switch**: silver pours into the bar, and the rate, weights, week chart, bill, footer, shared link and shared picture all follow. A shared silver link opens in silver. The world market is the same for both. Below it silver has its own weights up to 1 kg, silver in rupees per kg, the silver contract, London and GRT prices and its own news, and a comparison from the world price to Chennai in place of the estimate. A silver estimate was tried and left out: over 42 past rates it missed by ₹2.42 a gram, against ₹2.38 for "no change". Silver has its own colours, midnight blue and cool white with matching logos; they are set in one place, `[data-metal="silver"]` in `frontend/app/globals.css`. Festival designs keep their own colours.
+- **Ready for a crowd**: a two-minute visit takes about 3 to 11 counted requests instead of about 30. Open pages ask less often the busier the site is (`lib/server/pace.ts`, or `LIVE_SECONDS` for a fixed wait on a paid plan), wait longer after each failure, and stop asking in a hidden tab. Icons no longer pass through the Worker.
+- **Estimate**: half of it now comes from the Indian price of a 1 kg gold bar. Over 44 past rates the usual miss is 81 rupees, from 85. It is used only while it helps. No estimate is shown on Sundays.
+- **Reloading** plays the logo opening again, on phones and computers. Near the top the page starts exactly at the top, further down it keeps the place, and silver stays silver. On a festival a reload opens with the logo, not the whole wish.
+- **Rate chart** for 1 week, 1 month and 3 months, for gold and silver. The day being read shows its rate and the change since the start on top; a finger, the mouse or the arrow keys pick another. The week is seven rings with each day's rate and change under them, and the day being read stands in a gold bar. The longer views are market charts: every rate on one line, the highest and lowest marked, and the latest in a gold bar on the price scale. A stretch without saved rates is dotted. 6 months and 1 year appear by themselves once enough rates are saved.
+- **Other gold news**: a list that opens on a click, with up to six stories that point neither way. City price lists, social posts and repeats of a story are left out. It has no part in the estimate.
+- **Festival designs** for 24 Hindu festivals and national days: an opening greeting, a banner and the shared picture. Each shows only on its own dates in Indian time and ends by itself. Dates are in `frontend/lib/festivals.ts` and cover 2027, so 2028 must be added in December 2027 (the New Year picture has the year in it). The drawings are lit: gold that shines, glowing lamps and fireworks that go off, and a light behind each picture in the colour of the day.
+- **Jewellery bill calculator** at the end of the page: rate x grams + VA % + GST 3%, with a button under the price table.
+- A rate check at 8:45 am, and one every 10 minutes from 9:30 to 11:00 am, with the site refreshed 4 minutes after each. On 25 December the rate came out at 10:02 and reached the site at 10:25.
 - **The website on Cloudflare** (Cloudflare Worker `vmd-bullion`), without the Python backend. A timer keeps one copy of the rates, news and estimate after each collection, so visits never reach the database. The estimate gives the same results as `next_rate_model.py` on the same data.
 - **Days without a rate**: the page says whether it is Sunday, still early, or a day with no new rate such as a holiday, and says when the markets are closed instead of calling old prices live.
 - **Offline screen**: when a device has no internet, no rate is shown at all, both when the site is opened and when the connection is lost while the page is open. The rates come back by themselves.
-- **Days without a rate**: the page says "Due to a holiday, this is yesterday's rate" or "The market is closed on Sundays, so this is Saturday's rate". It is only called a holiday when the rate was looked for that morning; a failed check says so instead.
 - **Price sanity check**: a live price more than 12% (silver 20%) from the last saved one is not shown.
 - `security.txt`, request limits on wrong addresses too, and Dependabot pull requests for package updates.
 - **README and brand artwork** in `docs/branding/`.
 - **"Page not found" and error pages** in the brand, which check the visitor's internet and say whether that is the trouble.
 - Security: Next.js 16.5.3 (16.3.5 had known holes, one critical), a content security policy, HTTPS only, request limits counted by Cloudflare, and only GET and HEAD on pages.
 
+### Security
+- The page kept for everyone is made without any visitor's request headers. Before, a `Content-Security-Policy` header sent by one visitor was copied into the page others got.
+- Shared links always show their title and picture. If a phone happened to make the kept page, they were outside the head, where WhatsApp looks.
+- Live prices are read up to 200 KB and for at most 4 seconds, so a broken or altered file can't use up the memory.
+- Headlines are shown only with an http or https link. "Page not found" is made once, not for every wrong address.
+
 ### Changed
+- Links with tracking words (`fbclid`, `utm_source`, `igsh`) get the ready page. Each one used to build the page again.
+- Request limits go mainly by visitor, not by address: about 46 people on one college Wi-Fi could have locked each other out. The bot trap no longer blocks a whole Wi-Fi for one visitor.
+- Requests for files that don't exist (`/.env`, `/wp-login.php`) get a short answer instead of a page.
+- **Market closed** is worked out from the prices, not the supplier's clock, which keeps ticking on holidays. On 25 December the page said "Live market prices" while nothing had moved since 8:47 am.
+- A silver change of less than a rupee is shown in full, not rounded.
+- **Live prices** stamped up to 5 seconds ahead of our clock are kept, saved with our own time. Two sets were thrown away on 24 December for being under a second ahead. The official rate's check stays strict.
+- **Estimate**: past days whose world price was hours old now count for less. On 41 past rates it missed by about 3 rupees less, which could still be luck.
+- **Share link** changes with the day and the price, so chat apps don't show an old picture.
+- Footer wording, and a faint gold-bar pattern on the dark sections.
 - The estimate is now in plain words: the guess, why, how close it was on past days, and how far to trust it.
 - **Share picture and button**: a shared link shows a card with the 22K rate at that moment, drawn on the server from the current rate, and "Share today's rate" in the footer opens the phone's share menu or copies the text. The old WhatsApp buttons are gone.
 - Prices are never filled in with a guess: the older XGBoost route now answers with an error if a price is missing, and the GST percent is worked out from the published rates.
@@ -49,7 +90,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 - News direction now comes from what a headline states, not what it asks, and "lift yields", "high yields" and "rate fears" count as pushing gold down. This changes 64 of 3,937 archived headlines.
 - The website no longer passes `/api/*` and `/health` through to the backend, which had left the portfolio, alerts and database status readable by anyone who could open the site.
 - GRT's rates no longer build up a history: only the current and previous price of each are stored. (The history table is append-only, so unneeded rows could never be deleted.)
-- The timer collects rates at 9:45, 10:15 and 10:45 am, then every half hour from 3:15 to 6:45 pm IST, because the rate can change in the afternoon, whatever the earlier runs did. On 2026-12-23 MJDTA published at 10:09, after the 9:45 run, and the 10:15 backup skipped because that run had succeeded.
+- The timer collects rates at 9:45, 10:15 and 10:45 am, 3:15 and 6:15 pm IST, whatever the earlier runs did. On 2026-12-23 MJDTA published at 10:09, after the 9:45 run, and the 10:15 backup skipped because that run had succeeded.
 - The estimate uses the live world price when the server is reading KJPL's feed.
 - A news source that stops answering is skipped for 10 minutes instead of being retried for all 11 topics, which made some runs take 10 minutes.
 

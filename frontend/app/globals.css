@@ -3,6 +3,8 @@
 @theme inline {
   --font-sans: "Geist Variable";
   --font-display: "Unbounded";
+  /* Gold, or silver inside [data-metal="silver"] */
+  --color-metal: var(--metal);
 }
 
 /* Brand colours. Never put gold text on white or ivory: it is too pale to read. */
@@ -10,6 +12,10 @@
   --color-maroon: #5e0f2b;
   --color-maroon-deep: #470a20;
   --color-gold: #f4b223;
+  --color-silver: #c9d0da;
+  /* Stays gold when the page is silver */
+  --color-true-gold: #f4b223;
+  --color-focus: #f4b223;
   --color-ivory: #fff8ea;
   --color-ink: #2b0a16;
   --color-muted: #6f5560;
@@ -20,6 +26,57 @@
 
 :root {
   color-scheme: light;
+  --metal: var(--color-gold);
+}
+
+/* Silver has its own colours: midnight blue in place of maroon, and cool whites. Everything on the page follows, by the same names. */
+[data-metal="silver"],
+.opens-silver .splash:not(.greeting),
+.opens-silver .loading {
+  --metal: var(--color-silver);
+  --color-maroon: #13263f;
+  --color-maroon-deep: #0b1a2e;
+  --color-gold: var(--color-silver);
+  --color-ivory: #f2f6fb;
+  --color-ink: #0d1b2c;
+  --color-muted: #51617a;
+  --color-line: #d9e1ea;
+  --color-focus: #4a78c2;
+}
+
+/* A festival keeps its own colours whichever metal is chosen */
+[data-metal="gold"] {
+  --metal: var(--color-gold);
+  --color-maroon: #5e0f2b;
+  --color-maroon-deep: #470a20;
+  --color-gold: var(--color-true-gold);
+  --color-ivory: #fff8ea;
+  --color-ink: #2b0a16;
+  --color-muted: #6f5560;
+  --color-line: #e8dcd8;
+  --color-focus: var(--color-true-gold);
+}
+
+/* The page's colours change along with the pour */
+@utility recolor {
+  @media (prefers-reduced-motion: no-preference) {
+    transition: background-color 650ms cubic-bezier(0.3, 0, 0.2, 1);
+  }
+}
+
+/* The bar's metal. The other one pours in from the top when it is chosen. */
+@utility poured {
+  background-image: linear-gradient(var(--color-silver) 50%, var(--color-true-gold) 50%);
+  background-position: 0 100%;
+  background-size: 100% 210%;
+
+  [data-metal="silver"] & {
+    background-position: 0 0;
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    transition: background-position 650ms cubic-bezier(0.3, 0, 0.2, 1);
+  }
 }
 
 body {
@@ -70,6 +127,15 @@ body {
   }
 }
 
+/* On a computer each part of the page is a white sheet on the bar pattern. A phone has no room to give away for it. */
+@utility panel {
+  @media (width >= 64rem) {
+    border: 1px solid var(--color-line);
+    background-color: #fff;
+    padding: 2.25rem 2.25rem 2.5rem;
+  }
+}
+
 /* Gold bars from the logo, right way up and upside down, packed together like stock in a vault. Written in here, so it is there without internet too. */
 @utility bar-pattern {
   background-image: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 width=%22624%22 height=%22540%22 viewBox=%220 0 624 540%22%3E%3Cpath fill=%22%236b1734%22 d=%22M-624 10h220l-84 250h-52zM-312 10h220l-84 250h-52zM0 10h220l-84 250h-52zM312 10h220l-84 250h-52zM-228 280h52l84 250h-220zM84 280h52l84 250h-220zM396 280h52l84 250h-220zM708 280h52l84 250h-220z%22/%3E%3Cpath fill=%22%23520c26%22 d=%22M-384 10h52l84 250h-220zM-72 10h52l84 250h-220zM240 10h52l84 250h-220zM552 10h52l84 250h-220zM-468 280h220l-84 250h-52zM-156 280h220l-84 250h-52zM156 280h220l-84 250h-52zM468 280h220l-84 250h-52z%22/%3E%3C/svg%3E");
@@ -78,6 +144,46 @@ body {
 
   @media (width >= 64rem) {
     background-size: 468px 405px;
+  }
+}
+
+/* The same bars, fainter, behind the page's own text */
+@utility bar-pattern-soft {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 width=%22624%22 height=%22540%22 viewBox=%220 0 624 540%22%3E%3Cpath fill=%22%23671531%22 d=%22M-624 10h220l-84 250h-52zM-312 10h220l-84 250h-52zM0 10h220l-84 250h-52zM312 10h220l-84 250h-52zM-228 280h52l84 250h-220zM84 280h52l84 250h-220zM396 280h52l84 250h-220zM708 280h52l84 250h-220z%22/%3E%3Cpath fill=%22%23560d28%22 d=%22M-384 10h52l84 250h-220zM-72 10h52l84 250h-220zM240 10h52l84 250h-220zM552 10h52l84 250h-220zM-468 280h220l-84 250h-52zM-156 280h220l-84 250h-52zM156 280h220l-84 250h-52zM468 280h220l-84 250h-52z%22/%3E%3C/svg%3E");
+  background-size: 312px 270px;
+
+  @media (width >= 64rem) {
+    background-size: 468px 405px;
+  }
+
+  [data-metal="silver"] & {
+    background-image: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 width=%22624%22 height=%22540%22 viewBox=%220 0 624 540%22%3E%3Cpath fill=%22%23192f4c%22 d=%22M-624 10h220l-84 250h-52zM-312 10h220l-84 250h-52zM0 10h220l-84 250h-52zM312 10h220l-84 250h-52zM-228 280h52l84 250h-220zM84 280h52l84 250h-220zM396 280h52l84 250h-220zM708 280h52l84 250h-220z%22/%3E%3Cpath fill=%22%230f213a%22 d=%22M-384 10h52l84 250h-220zM-72 10h52l84 250h-220zM240 10h52l84 250h-220zM552 10h52l84 250h-220zM-468 280h220l-84 250h-52zM-156 280h220l-84 250h-52zM156 280h220l-84 250h-52zM468 280h220l-84 250h-52z%22/%3E%3C/svg%3E");
+  }
+}
+
+@utility bar-pattern-ivory {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 width=%22624%22 height=%22540%22 viewBox=%220 0 624 540%22%3E%3Cpath fill=%22%23fcf3df%22 d=%22M-624 10h220l-84 250h-52zM-312 10h220l-84 250h-52zM0 10h220l-84 250h-52zM312 10h220l-84 250h-52zM-228 280h52l84 250h-220zM84 280h52l84 250h-220zM396 280h52l84 250h-220zM708 280h52l84 250h-220z%22/%3E%3Cpath fill=%22%23fef6e6%22 d=%22M-384 10h52l84 250h-220zM-72 10h52l84 250h-220zM240 10h52l84 250h-220zM552 10h52l84 250h-220zM-468 280h220l-84 250h-52zM-156 280h220l-84 250h-52zM156 280h220l-84 250h-52zM468 280h220l-84 250h-52z%22/%3E%3C/svg%3E");
+  background-size: 312px 270px;
+
+  @media (width >= 64rem) {
+    background-size: 468px 405px;
+  }
+
+  [data-metal="silver"] & {
+    background-image: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 width=%22624%22 height=%22540%22 viewBox=%220 0 624 540%22%3E%3Cpath fill=%22%23eaeff6%22 d=%22M-624 10h220l-84 250h-52zM-312 10h220l-84 250h-52zM0 10h220l-84 250h-52zM312 10h220l-84 250h-52zM-228 280h52l84 250h-220zM84 280h52l84 250h-220zM396 280h52l84 250h-220zM708 280h52l84 250h-220z%22/%3E%3Cpath fill=%22%23edf2f8%22 d=%22M-384 10h52l84 250h-220zM-72 10h52l84 250h-220zM240 10h52l84 250h-220zM552 10h52l84 250h-220zM-468 280h220l-84 250h-52zM-156 280h220l-84 250h-52zM156 280h220l-84 250h-52zM468 280h220l-84 250h-52z%22/%3E%3C/svg%3E");
+  }
+}
+
+@utility bar-pattern-gold {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 width=%22624%22 height=%22540%22 viewBox=%220 0 624 540%22%3E%3Cpath fill=%22%23f7bd3d%22 d=%22M-624 10h220l-84 250h-52zM-312 10h220l-84 250h-52zM0 10h220l-84 250h-52zM312 10h220l-84 250h-52zM-228 280h52l84 250h-220zM84 280h52l84 250h-220zM396 280h52l84 250h-220zM708 280h52l84 250h-220z%22/%3E%3Cpath fill=%22%23efab17%22 d=%22M-384 10h52l84 250h-220zM-72 10h52l84 250h-220zM240 10h52l84 250h-220zM552 10h52l84 250h-220zM-468 280h220l-84 250h-52zM-156 280h220l-84 250h-52zM156 280h220l-84 250h-52zM468 280h220l-84 250h-52z%22/%3E%3C/svg%3E");
+  background-size: 312px 270px;
+
+  @media (width >= 64rem) {
+    background-size: 468px 405px;
+  }
+
+  [data-metal="silver"] & {
+    background-image: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 width=%22624%22 height=%22540%22 viewBox=%220 0 624 540%22%3E%3Cpath fill=%22%23d2d8e1%22 d=%22M-624 10h220l-84 250h-52zM-312 10h220l-84 250h-52zM0 10h220l-84 250h-52zM312 10h220l-84 250h-52zM-228 280h52l84 250h-220zM84 280h52l84 250h-220zM396 280h52l84 250h-220zM708 280h52l84 250h-220z%22/%3E%3Cpath fill=%22%23bfc7d2%22 d=%22M-384 10h52l84 250h-220zM-72 10h52l84 250h-220zM240 10h52l84 250h-220zM552 10h52l84 250h-220zM-468 280h220l-84 250h-52zM-156 280h220l-84 250h-52zM156 280h220l-84 250h-52zM468 280h220l-84 250h-52z%22/%3E%3C/svg%3E");
   }
 }
 
@@ -156,6 +262,122 @@ body {
   animation: splash-out 300ms ease-in 850ms forwards;
 }
 
+/* Light behind the festival's picture. Older browsers keep the plain colour */
+.festive {
+  background-image: radial-gradient(60% 150% at 82% 55%, var(--glow), transparent);
+}
+
+@media (orientation: portrait) {
+  .greeting {
+    background-image: radial-gradient(95% 46% at 50% 76%, var(--glow), transparent);
+  }
+}
+
+/* A wish takes longer to read than a logo */
+.greeting {
+  animation-delay: 1500ms;
+}
+
+/*
+ * The gold bar on a phone while the page scrolls (useShrinkingBar.ts). --done goes from 0, the big bar, to 1, the small one.
+ * The words around the rate go first, the rate gets smaller all the way, and what stands beside it comes in as they leave, so that the bar is never empty.
+ */
+.shrinking {
+  position: fixed;
+  inset: 0 0 auto;
+  z-index: 20;
+  height: calc(var(--height) + 16px - 12px * var(--done));
+  padding-bottom: 0;
+  contain: layout size;
+  --slant: calc(14% - 8% * var(--done));
+
+  &::before {
+    /* Its shadow widens to the edges of the screen, so that nothing on the page shows beside or right under the small bar */
+    clip-path: polygon(0 0, 100% 0, calc(88% + 12% * var(--done)) 100%, calc(12% - 12% * var(--done)) 100%);
+  }
+
+  & > * {
+    height: var(--height);
+    padding-bottom: 0;
+    overflow: hidden;
+    clip-path: polygon(0 0, 100% 0, calc(100% - var(--slant)) 100%, var(--slant) 100%);
+  }
+
+  .bar-price {
+    transform: translateY(calc(var(--price-move) * var(--done))) scale(calc(1 - (1 - var(--price-scale)) * var(--done)));
+  }
+
+  .bar-logo {
+    transform: translateY(calc(-3rem * var(--done)));
+    opacity: calc(1 - 2.6 * var(--done));
+  }
+
+  /* They rise with the rate, so they never touch it */
+  .bar-title,
+  .bar-words {
+    transform: translateY(calc(var(--price-move) * var(--done)));
+    opacity: calc(1 - 3 * var(--done));
+  }
+
+  .bar-sides {
+    position: absolute;
+    inset: var(--status) 0 auto;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    max-width: 27rem;
+    height: calc(var(--height) - var(--status));
+    margin-inline: auto;
+    padding-inline: clamp(1.5rem, 8vw, 2.25rem);
+    opacity: calc(4 * var(--done) - 1.5);
+  }
+
+  &.is-small .bar-up {
+    display: block;
+    position: absolute;
+    inset: 0;
+  }
+}
+
+/* Room for that bar when the menu jumps to a section */
+@media (width < 64rem) {
+  html {
+    scroll-padding-top: calc(3.5rem + env(safe-area-inset-top));
+  }
+}
+
+/* The jewellery bill: paper torn off a roll. The shadow is on the outside, so that it follows the torn edge */
+.receipt {
+  filter: drop-shadow(0 6px 10px rgb(71 10 32 / 0.16));
+}
+
+/* Only transform, opacity and clip-path move here, which phones can do without laying the page out again */
+@media (prefers-reduced-motion: no-preference) {
+  .scale-part {
+    transition: transform 1400ms linear(0, 0.35 9%, 1.12 24%, 1.17 29%, 1.08 38%, 0.95 48%, 0.96 55%, 1.02 68%, 0.995 82%, 1);
+  }
+
+  .receipt-paper {
+    transition: transform 900ms cubic-bezier(0.2, 0.7, 0.2, 1);
+  }
+
+  /* It comes out of the slot above it, like from a shop's printer */
+  .receipt {
+    clip-path: inset(0 -2rem -2rem);
+  }
+
+  .receipt-waiting .receipt-paper {
+    transform: translateY(-101%);
+    transition: none;
+  }
+}
+
+.receipt-paper {
+  --tooth: 16px;
+  background: white;
+  mask: conic-gradient(from -45deg at bottom, #0000, #000 1deg 89deg, #0000 90deg) bottom center / var(--tooth) 51% repeat-x, linear-gradient(#000 0 0) top / 100% 50% no-repeat;
+}
+
 .casting-once .bar {
   animation: cast-once 600ms cubic-bezier(0.22, 1.2, 0.36, 1) 100ms backwards;
 }
@@ -164,7 +386,9 @@ body {
   animation: cast-loop 1500ms cubic-bezier(0.22, 1, 0.36, 1) infinite;
 }
 
-.seen .splash {
+.seen .splash,
+.again .greeting,
+:root:not(.again) .only-again {
   display: none;
 }
 
@@ -183,3 +407,16 @@ body {
     transform: translateY(-100%);
   }
 }
+
+/* The rate chart draws itself from the left when a period is chosen */
+@keyframes draw-rate {
+  from { clip-path: inset(0 100% 0 0); }
+  to { clip-path: inset(0); }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .rate-line { animation: draw-rate 0.6s cubic-bezier(0.22, 1, 0.36, 1); }
+}
+
+/* The gold bar shape, standing behind the day being read and holding the latest rate on the scale */
+.bar-column { clip-path: polygon(0 0, 100% 0, 84% 100%, 16% 100%); }
+.bar-tag { clip-path: polygon(0 0, 100% 0, 91% 100%, 9% 100%); }

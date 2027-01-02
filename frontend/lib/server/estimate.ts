@@ -3,7 +3,15 @@ import type { NextRate } from "../site";
 /*
  * The experimental estimate of the next 22K rate. The same method as backend/app/services/prediction/next_rate_model.py,
  * which explains it and what was tried and left out. `train` does the heavy part when the saved copy is made;
- * `estimateNow` puts in the current world price for each visitor.
+ * `estimateNow` puts in the current prices for each visitor.
+ *
+ * Only here, since 27 December 2026: half of the guess comes from the Indian price of a 1 kg gold bar, which already has the
+ * duty and the local demand in it. On the 18 rates that could be tested it missed by 57 rupees against 67 with the world price
+ * alone. That is still within luck, so it is measured again after every rate and used only while it helps.
+ *
+ * Since 30 December 2026 the day's news has a small say too. It can move the guess by at most NEWS_SAY, about 23 rupees on a
+ * rate of 11,500, and prices do the rest. Over 47 rates that missed by 78.9 rupees against 79.1 without it, so it neither
+ * helps nor harms in a way that could be told from luck. A say learned from the past, or a bigger one, missed by 80 to 82.
  */
 
 /** [time in ms, value], oldest first. */
@@ -20,10 +28,18 @@ const RIDGE_ALPHA = 5;
 const MAX_BETWEEN_RATES = 96 * HOUR;
 const MAX_PRICE_AGE = 48 * HOUR;
 const CUTOFF = 30 * MINUTE;
-const FIRST_NEWS_TEST_ROW = 15;
-const MIN_NEWS_TESTS = 30;
+/** The most the news can move the guess, as a share of the rate. */
+const NEWS_SAY = 0.002;
+/** Added to the number of stories, so that one or two alone say little. */
+const NEWS_CALM = 2;
 const DAYS_SHOWN = 7;
+/** Past rates used to see how far Chennai's rate usually is from the bar price. */
+const BAR_WINDOW = 5;
+const MAX_BAR_AGE = 36 * HOUR;
+const MIN_BAR_TESTS = 15;
 const MAX_AGE_AT_PUBLICATION = 3 * HOUR;
+/** A past rate counts half as much when its world price was this old. Infinity counts every rate the same, as before 24 December 2026. */
+const HALF_TRUST_AGE = 12 * HOUR;
 export const TROY_OUNCE_GRAMS = 31.1034768;
 
 interface Row {
@@ -31,13 +47,18 @@ interface Row {
   next: number;
   drift: number;
   cutoff: number;
+  /** How old the world price was at the cutoff, in ms. */
+  age: number;
+  /** The log change the bar price points to, or null when it isn't known. */
+  bar: number | null;
 }
 
-/** Expected log change = base + drift x byDrift + news x byNews. */
+/** Expected log change = base + drift x byDrift. */
 interface Fit {
   base: number;
   byDrift: number;
-  byNews: number;
+  /** Always 0. Versions before 30 December 2026 multiply by it, so going back to one of them needs it in the saved copy. */
+  byNews: 0;
 }
 
 export interface Model {
@@ -50,11 +71,13 @@ export interface Model {
   usualGap: number | null;
   fit: Fit | null;
   margin: number;
-  newsBalance: number | null;
+  /** How far the day's news leans, from -1 to 1, or null when there was none. */
+  newsLean?: number | null;
   tests: NextRate["all_tests"];
-  newsTests: number | null;
-  usesNews: boolean;
   days: NextRate["days"];
+  /** Log of the current rate over the bar price, as usual lately. Null while the bar isn't used. Older copies have none. */
+  barGap?: number | null;
+  lastBar?: [number, number] | null;
 }
 
 const mean = (values: number[]) => values.reduce((a, b) => a + b, 0) / values.length;
@@ -71,58 +94,73 @@ function lastBefore(series: Series, time: number): number {
   return low - 1;
 }
 
-/** Ridge regression on standardised inputs. */
-function fitRidge(rows: Array<{ x: number; news: number; y: number }>, withNews: boolean): Fit {
+/** Ridge regression on standardised inputs. Rows with an old world price count for less. */
+export function fitRidge(rows: Array<{ x: number; y: number; age: number }>): Fit {
   const n = rows.length;
-  const [mx, mn, my] = [mean(rows.map((r) => r.x)), mean(rows.map((r) => r.news)), mean(rows.map((r) => r.y))];
-  let [vx, vn, xn, xy, ny] = [0, 0, 0, 0, 0];
-  for (const { x, news, y } of rows) {
-    const [a, b, c] = [x - mx, news - mn, y - my];
-    vx += a * a; vn += b * b; xn += a * b; xy += a * c; ny += b * c;
-  }
+  const trust = rows.map((r) => 1 / (1 + r.age / HALF_TRUST_AGE));
+  const share = n / trust.reduce((a, b) => a + b, 0);
+  const weights = trust.map((t) => t * share); // They add up to n, so the ridge is as strong as without them
+  const average = (value: (r: (typeof rows)[number]) => number) => rows.reduce((sum, r, i) => sum + weights[i] * value(r), 0) / n;
+  const [mx, my] = [average((r) => r.x), average((r) => r.y)];
+  let [vx, xy] = [0, 0];
+  rows.forEach(({ x, y }, i) => {
+    vx += weights[i] * (x - mx) ** 2;
+    xy += weights[i] * (x - mx) * (y - my);
+  });
   const sx = Math.sqrt(vx / n) || 1;
-  if (!withNews) {
-    const byDrift = xy / sx / (vx / sx / sx + RIDGE_ALPHA) / sx;
-    return { base: my - mx * byDrift, byDrift, byNews: 0 };
-  }
-  const sn = Math.sqrt(vn / n) || 1;
-  const [a, b, d] = [vx / sx / sx + RIDGE_ALPHA, xn / sx / sn, vn / sn / sn + RIDGE_ALPHA];
-  const [e, f] = [xy / sx, ny / sn];
-  const det = a * d - b * b;
-  const [byDrift, byNews] = [(d * e - b * f) / det / sx, (a * f - b * e) / det / sn];
-  return { base: my - mx * byDrift - mn * byNews, byDrift, byNews };
+  const byDrift = xy / sx / (vx / sx / sx + RIDGE_ALPHA) / sx;
+  return { base: my - mx * byDrift, byDrift, byNews: 0 };
 }
 
-const change = (fit: Fit, drift: number, news = 0) => fit.base + fit.byDrift * drift + fit.byNews * news;
+const change = (fit: Fit, drift: number) => fit.base + fit.byDrift * drift;
+const push = (lean: number | null | undefined) => (lean ?? 0) * NEWS_SAY;
+/** Half from the world price and half from the bar price, when that is known. */
+const half = (world: number, bar: number | null) => (bar === null ? world : (world + bar) / 2);
 const miss = (row: Row, predicted: number) => Math.abs(row.rate * Math.exp(predicted) - row.next);
-const asInput = (row: Row, news = 0) => ({ x: row.drift, news, y: Math.log(row.next / row.rate) });
+const asInput = (row: Row) => ({ x: row.drift, y: Math.log(row.next / row.rate), age: row.age });
 
 /** The stories seen from `from` up to and including `to`. */
 const between = (stories: Stories, from: number, to: number) => stories.slice(lastBefore(stories, from - 1) + 1, lastBefore(stories, to) + 1);
 
-/** From -1 (every story could push gold down) to 1 (all up), or null when no news was collected in the day before. */
-export function newsBalance(stories: Stories, moment: number): number | null {
+/** From near -1 (many stories, all of which could push gold down) to near 1 (all up), or null when no news was collected in the day before. */
+export function newsLean(stories: Stories, moment: number): number | null {
   const recent = between(stories, moment - 24 * HOUR, moment);
   if (recent.length === 0) return null;
   const [up, down] = [recent.filter(([, i]) => i > 0).length, recent.filter(([, i]) => i < 0).length];
-  return up + down > 0 ? (up - down) / (up + down) : 0;
+  return (up - down) / (up + down + NEWS_CALM);
 }
 
-function buildRows(rates: Series, prices: Series): { rows: Row[]; usualGap: number | null } {
+const median = (values: number[]) => quantile(values, 0.5);
+const recentPrice = (series: Series, time: number, maxAge: number) => {
+  const at = lastBefore(series, time);
+  return at >= 0 && time - series[at][0] <= maxAge ? series[at][1] : null;
+};
+
+function buildRows(rates: Series, prices: Series, bars: Series): { rows: Row[]; usualGap: number | null; barGap: number | null } {
+  const barGaps: number[] = [];
+  const usualBarGap = () => (barGaps.length >= BAR_WINDOW ? median(barGaps.slice(-BAR_WINDOW)) : null);
+  const learnBar = ([published, rate]: [number, number]) => {
+    const bar = recentPrice(bars, published - CUTOFF, MAX_BAR_AGE);
+    if (bar !== null) barGaps.push(Math.log(rate / bar));
+  };
   const gaps: number[] = [];
   const rows: Row[] = [];
   const usual = () => (gaps.length >= GAP_WINDOW ? mean(gaps.slice(-GAP_WINDOW)) : null);
   for (let i = 0; i < rates.length - 1; i++) {
     const [[published, rate], [nextAt, next]] = [rates[i], rates[i + 1]];
     const cutoff = nextAt - CUTOFF;
+    learnBar(rates[i]);
+    const [bar, barGap] = [recentPrice(bars, cutoff, MAX_BAR_AGE), usualBarGap()];
     const at = lastBefore(prices, cutoff);
     if (at < 0 || cutoff - prices[at][0] > MAX_PRICE_AGE) continue;
     const gap = Math.log(rate / prices[at][1]);
     const before = usual();
     gaps.push(gap);
-    if (before !== null && nextAt - published <= MAX_BETWEEN_RATES) rows.push({ rate, next, drift: gap - before, cutoff });
+    if (before !== null && nextAt - published <= MAX_BETWEEN_RATES) rows.push({ rate, next, drift: gap - before, cutoff, age: cutoff - prices[at][0], bar: bar !== null && barGap !== null ? Math.log(bar / rate) + barGap : null });
   }
-  return { rows, usualGap: usual() };
+  const last = rates.at(-1);
+  if (last) learnBar(last);
+  return { rows, usualGap: usual(), barGap: usualBarGap() };
 }
 
 /** Like numpy's quantile: a straight line between the two nearest values. */
@@ -133,28 +171,12 @@ function quantile(values: number[], q: number): number {
   return sorted[low] + (sorted[Math.min(low + 1, sorted.length - 1)] - sorted[low]) * (at - low);
 }
 
-/** The same model with and without news on the same rates. News helps if its gain is over twice its standard error. */
-function testNews(rows: Row[], stories: Stories) {
-  const covered = rows.flatMap((row) => {
-    const news = newsBalance(stories, row.cutoff);
-    return news === null ? [] : [{ row, news }];
-  });
-  if (covered.length - FIRST_NEWS_TEST_ROW < 2) return { tests: null, helps: false, covered };
-  const gains = covered.slice(FIRST_NEWS_TEST_ROW).map(({ row, news }, i) => {
-    const known = covered.slice(0, FIRST_NEWS_TEST_ROW + i).map((c) => asInput(c.row, c.news));
-    return miss(row, change(fitRidge(known, false), row.drift)) - miss(row, change(fitRidge(known, true), row.drift, news));
-  });
-  const gain = mean(gains);
-  const spread = Math.sqrt(gains.reduce((sum, g) => sum + (g - gain) ** 2, 0) / (gains.length - 1));
-  return { tests: gains.length, helps: gains.length >= MIN_NEWS_TESTS && gain > (2 * spread) / Math.sqrt(gains.length), covered };
-}
-
-export function train(rates: Series, prices: Series, stories: Stories, now: number): Model {
-  const { rows, usualGap } = buildRows(rates, prices);
+export function train(rates: Series, prices: Series, stories: Stories, now: number, bars: Series = []): Model {
+  const { rows, usualGap, barGap } = buildRows(rates, prices, bars);
   const last = rates.at(-1);
   const model: Model = {
     trainingRows: rows.length, rate: last?.[1] ?? null, priceAtRate: null, lastPrice: prices.at(-1) ?? null, usualGap,
-    fit: null, margin: 0, newsBalance: null, tests: null, newsTests: null, usesNews: false, days: [],
+    fit: null, margin: 0, newsLean: null, tests: null, days: [], barGap: null, lastBar: bars.at(-1) ?? null,
   };
   if (last) {
     const at = lastBefore(prices, last[0]);
@@ -163,9 +185,14 @@ export function train(rates: Series, prices: Series, stories: Stories, now: numb
   if (rows.length < MIN_ROWS || !last) return model;
 
   // Each past rate is predicted only from the rows before it
-  const tests = rows.slice(FIRST_TEST_ROW).map((row, i) => ({
-    row, predicted: change(fitRidge(rows.slice(0, FIRST_TEST_ROW + i).map((r) => asInput(r)), false), row.drift),
+  const worldOnly = rows.slice(FIRST_TEST_ROW).map((row, i) => ({
+    row, predicted: change(fitRidge(rows.slice(0, FIRST_TEST_ROW + i).map(asInput)), row.drift),
   }));
+  const withBar = worldOnly.map(({ row, predicted }) => ({ row, predicted: half(predicted, row.bar) }));
+  const compared = worldOnly.flatMap((t, i) => (t.row.bar === null ? [] : [miss(t.row, t.predicted) - miss(t.row, withBar[i].predicted)]));
+  const usesBar = barGap !== null && compared.length >= MIN_BAR_TESTS && mean(compared) > 0;
+  if (usesBar) model.barGap = barGap;
+  const tests = (usesBar ? withBar : worldOnly).map(({ row, predicted }) => ({ row, predicted: predicted + push(newsLean(stories, row.cutoff)) }));
   const misses = tests.map((t) => miss(t.row, t.predicted));
   const moved = tests.filter((t) => t.row.next !== t.row.rate);
   model.tests = {
@@ -177,11 +204,8 @@ export function train(rates: Series, prices: Series, stories: Stories, now: numb
   };
   model.margin = quantile(misses, 0.8);
 
-  const news = testNews(rows, stories);
-  model.newsTests = news.tests;
-  model.newsBalance = newsBalance(stories, now);
-  model.usesNews = news.helps && model.newsBalance !== null;
-  model.fit = model.usesNews ? fitRidge(news.covered.map((c) => asInput(c.row, c.news)), true) : fitRidge(rows.map((r) => asInput(r)), false);
+  model.newsLean = newsLean(stories, now);
+  model.fit = fitRidge(rows.map(asInput));
 
   const byDay = new Map(rates.map(([time, rate]) => [indianDay(time), rate]));
   const estimates = new Map(tests.map((t) => [indianDay(t.row.cutoff + CUTOFF), Math.round(t.row.rate * Math.exp(t.predicted))]));
@@ -202,8 +226,8 @@ export function train(rates: Series, prices: Series, stories: Stories, now: numb
   return model;
 }
 
-/** Puts the current world price, in rupees per gram, into the saved model. */
-export function estimateNow(model: Model, live: [number, number] | null, now: number): NextRate {
+/** Puts the current world price and bar price, in rupees per gram, into the saved model. */
+export function estimateNow(model: Model, live: [number, number] | null, now: number, liveBar: [number, number] | null = null): NextRate {
   const price = live ?? model.lastPrice;
   const result: NextRate = {
     status: "COLLECTING",
@@ -212,17 +236,22 @@ export function estimateNow(model: Model, live: [number, number] | null, now: nu
     current_rate: model.rate,
     world_price_at: price && new Date(price[0]).toISOString(),
     estimate: null, likely_low: null, likely_high: null,
-    all_tests: model.tests, news_tests: model.newsTests, uses_news: model.usesNews,
+    all_tests: model.tests, news_push: null, news_limit: model.rate && Math.round(model.rate * NEWS_SAY),
     world_change_pct: null, days: model.days,
   };
+  // No rate comes out on a Sunday, so there is nothing to guess
+  if (new Date(now + 5.5 * HOUR).getUTCDay() === 0) return { ...result, status: "SUNDAY" };
   if (!model.fit || !model.rate || model.usualGap === null) return result;
   if (!price || now - price[0] > MAX_PRICE_AGE) return { ...result, status: "WORLD_PRICE_TOO_OLD" };
   const drift = Math.log(model.rate / price[1]) - model.usualGap;
-  const estimate = model.rate * Math.exp(change(model.fit, drift, model.newsBalance ?? 0));
+  const bar = liveBar ?? model.lastBar ?? null;
+  const byBar = bar && typeof model.barGap === "number" && now - bar[0] <= MAX_PRICE_AGE ? Math.log(bar[1] / model.rate) + model.barGap : null;
+  const estimate = model.rate * Math.exp(half(change(model.fit, drift), byBar) + push(model.newsLean));
   return {
     ...result,
     status: "EXPERIMENTAL",
     estimate: Math.round(estimate),
+    news_push: typeof model.newsLean === "number" ? Math.round(model.rate * push(model.newsLean)) : null,
     likely_low: Math.round(estimate - model.margin),
     likely_high: Math.round(estimate + model.margin),
     world_change_pct: model.priceAtRate && Number(((price[1] / model.priceAtRate - 1) * 100).toFixed(2)),

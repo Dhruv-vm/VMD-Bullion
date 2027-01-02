@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { feedTime, parseFeed } from "./server/live-feed.ts";
+import { feedTime, parseFeed, smallText } from "./server/live-feed.ts";
 
 const NOW = Date.parse("2026-12-23T18:20:00+05:30");
 const LINES = [
@@ -29,4 +29,12 @@ test("reads the closed sign, and times with the month first", () => {
   assert.equal(feedTime("12/25/2026 12:05:00 AM"), Date.parse("2026-12-25T00:05:00+05:30"));
   assert.equal(feedTime("25/12/2026 10:00:00 AM"), null);
   assert.equal(feedTime(""), null);
+});
+
+test("a file far too big for prices is dropped before it fills the memory", async () => {
+  let sent = 0;
+  const endless = new ReadableStream({ pull(controller) { sent += 1; controller.enqueue(new Uint8Array(50_000)); } });
+  await assert.rejects(smallText(new Response(endless)), /too big/);
+  assert.ok(sent < 10, String(sent));
+  assert.equal(await smallText(new Response("1\t₹")), "1\t₹");
 });

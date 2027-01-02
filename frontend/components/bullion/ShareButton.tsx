@@ -3,21 +3,17 @@
 import React, { useState } from "react";
 
 export interface ShareRate {
-  price: string;
-  day: string;
-  date: string;
+  text: string;
+  path: string;
 }
 
-/**
- * Opens the phone's own share menu, or copies the message where there is none.
- * The link carries the rate's day, so apps that remember a link's picture fetch a new one each day.
- */
+/** Opens the phone's own share menu, or copies the message where there is none. */
 export function ShareButton({ share }: { share: ShareRate }) {
   const [note, setNote] = useState("");
 
   const send = async () => {
-    const url = `${window.location.origin}/?d=${share.date}`;
-    const text = `22K gold in Chennai, ${share.day}: ${share.price} per gram`;
+    const url = `${window.location.origin}${share.path}`;
+    const { text } = share;
     if (navigator.share) {
       try {
         await navigator.share({ text, url });

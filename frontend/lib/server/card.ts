@@ -1,5 +1,6 @@
 import { deflateSync, inflateSync } from "node:zlib";
-import { ART, LETTERS, PALETTE } from "./card-art";
+import type { Metal } from "../rate-board";
+import { ART, LETTERS, PALETTE, PALETTE_SILVER } from "./card-art";
 
 /*
  * Draws the picture for a shared link by laying ready-made letters on a ready-made background. The usual way, through
@@ -52,18 +53,29 @@ function line(picture: Uint8Array, source: Uint8Array, names: string[], y: numbe
   }
 }
 
+const OWN = PALETTE.length / 6; // the card's own colours come first, a festival's after them
+
+/** Lays a festival's ready-made band over the logo's place at the top: 200 colours, then 1200 dots a row. */
+function lay(picture: Uint8Array, band: Uint8Array) {
+  for (let from = 600, r = 0; from + WIDTH <= band.length; from += WIDTH, r++) {
+    for (let c = 0; c < WIDTH; c++) picture[r * ROW + 1 + c] = OWN + band[from + c];
+  }
+}
+
 /** `price` such as "₹11,560" and `date` such as "2026-12-23". Without them the card carries no rate. */
-export function drawCard(share: { price: string; date: string } | null): Uint8Array<ArrayBuffer> {
+export function drawCard(share: { price: string; date: string } | null, festival: Uint8Array | null = null, metal: Metal = "gold"): Uint8Array<ArrayBuffer> {
   art ??= new Uint8Array(inflateSync(Buffer.from(ART, "base64")));
   const picture = art.slice(0, ROW * HEIGHT);
   const month = share ? Number(share.date.slice(5, 7)) - 1 : -1;
   if (share && MONTHS[month]) {
-    line(picture, art, ["lead", ...String(Number(share.date.slice(8))).split("").map((d) => `s${d}`), `m${month}`], 227);
+    line(picture, art, [metal === "gold" ? "lead" : "leadSilver", ...String(Number(share.date.slice(8))).split("").map((d) => `s${d}`), `m${month}`], 227);
     line(picture, art, [...share.price].map((c) => `b${c}`).filter((name) => LETTERS[name]), 381, -7);
     line(picture, art, ["unit"], 460);
   } else {
     line(picture, art, ["none"], 300);
   }
+  const band = festival ? new Uint8Array(inflateSync(festival)) : null;
+  if (band) lay(picture, band);
   const header = new Uint8Array(13);
   const view = new DataView(header.buffer);
   view.setUint32(0, WIDTH);
@@ -72,7 +84,7 @@ export function drawCard(share: { price: string; date: string } | null): Uint8Ar
   const parts = [
     Uint8Array.of(137, 80, 78, 71, 13, 10, 26, 10),
     chunk("IHDR", header),
-    chunk("PLTE", Uint8Array.from(Buffer.from(PALETTE, "hex"))),
+    chunk("PLTE", Uint8Array.from([...Buffer.from(metal === "gold" ? PALETTE : PALETTE_SILVER, "hex"), ...(band ? band.subarray(0, 600) : [])])),
     chunk("IDAT", deflateSync(picture, { level: 1 })),
     chunk("IEND", new Uint8Array()),
   ];

@@ -112,6 +112,34 @@ def test_a3_5_future_mjdta_publication_is_quarantined(kjpl_session):
     assert _valid_mjdta_rows(kjpl_session) == []
 
 
+def _live_rate() -> ParsedCityRate:
+    return ParsedCityRate(
+        city_code="GLOBAL", city_display_name="Global", product_id="KJPL_SPOT_GOLD_USD", product_name="Spot gold",
+        metal="GOLD", purity=0.9999, weight=31.1034768, unit="1oz", rate_type="SPOT", price=3656.69,
+        normalized_price_per_gram=3656.69 / 31.1034768, currency="USD", source_product_id="SPOT_GOLD", raw_source_name="GOLD",
+    )
+
+
+@pytest.mark.parametrize(
+    ("ahead", "official_too", "rejected"),
+    [(0.1, False, 0), (5, False, 0), (6, False, 1), (0.1, True, 2)],
+)
+def test_live_prices_allow_a_small_clock_difference_but_official_rates_do_not(kjpl_session, ahead, official_too, rejected):
+    from app.models.bullion import BullionRateObservation
+    from app.services.kjpl.persistence import persist_parsed_payload
+
+    seen = datetime.now(UTC)
+    payload = ParsedKJPLPayload(
+        observed_at=seen, pipeline="KJPL_LIVE", source_updated_time="x", source_updated_at=seen + timedelta(seconds=ahead),
+        source_timestamp_precision="FULL", city_rates=[_live_rate()] + ([_mjdta_rate(11640.0)] if official_too else []),
+    )
+    result = persist_parsed_payload(payload, session=kjpl_session, mirror_csv=False)
+    assert result["records_quarantined"] == rejected
+    for row in kjpl_session.execute(select(BullionRateObservation)).scalars():
+        if row.validation_status == "VALID":
+            assert row.source_published_at <= row.observed_at
+
+
 def test_a3_5_clock_only_carryover_is_not_a_new_publication(kjpl_session):
     from app.services.kjpl.persistence import persist_parsed_payload
 

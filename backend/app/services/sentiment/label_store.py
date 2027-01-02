@@ -481,7 +481,8 @@ def persist_news_collection_to_db(
                 queries_failed=int(health.get("queries_failed", 0)),
                 raw_fetched=int(health.get("raw_fetched", len(articles))),
                 unique_collected=int(health.get("unique_collected", len(articles))),
-                new_archive_count=int(stats.get("new_archive_count", 0)),
+                # The collector on GitHub keeps no files, so what reached the database is the count
+                new_archive_count=max(articles_inserted, int(stats.get("new_archive_count", 0))),
                 live_count=int(stats.get("live_count", 0)),
                 error_summary="; ".join(err_msgs) or None,
                 metadata_json=meta,

@@ -1,21 +1,19 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { applyLiveUpdates, applySnapshot, believable, buildBoardGroups, changeSinceDayBefore, dayAndTime, dayName, dayRange, findMoves, grtRows, gstPercent, headline, isLive, isOutOfDate, newestCheck, newsLean, newsSides, oldRateNote, rangePosition, rupees, shareRate, weightRows, type BoardRate, whyNoRateToday } from "./rate-board.ts";
+import { applyLiveUpdates, applySnapshot, believable, buildBoardGroups, changeSinceDayBefore, dayAndTime, dayName, dayRange, findMoves, grtRows, jewelleryBill, metalOf, gstPercent, headline, isLive, isOutOfDate, lastMoved, newestCheck, newsLean, newsSides, oldRateNote, otherStories, rangePosition, rupees, shareMessage, shareRate, silverStories, withSilverInRupees, weightRows, type BoardRate, whyNoRateToday } from "./rate-board.ts";
 
 const rate = (over: Partial<BoardRate>): BoardRate => ({
   product_id: "world_gold", city_code: "ALL_INDIA", latest_price: 3595.39, currency: "USD",
   last_collected_at: "2026-12-22T16:30:56Z", ...over,
 });
 
-test("each city row gets its own rate and missing rates stay empty", () => {
-  const groups = buildBoardGroups([
-    rate({ product_id: "bar_100g", city_code: "MUMBAI", latest_price: 12780.95 }),
-    rate({ product_id: "bar_100g", city_code: "CHENNAI", latest_price: 12770 }),
-  ]);
-  const bars = groups.find((g) => g.key === "bars")!.rows;
-  assert.equal(bars.find((r) => r.key.endsWith("MUMBAI"))?.rate?.latest_price, 12780.95);
-  assert.equal(bars.find((r) => r.key.endsWith("CHENNAI"))?.rate?.latest_price, 12770);
-  assert.equal(bars.find((r) => r.key.endsWith("HYDERABAD"))?.rate, undefined);
+test("the 100 g bar goes with the page's own rate, and names no city", () => {
+  const bars = (codes: string[]) => buildBoardGroups(codes.map((city_code, i) => rate({ product_id: "bar_100g", city_code, latest_price: 12770 + i }))).find((g) => g.key === "bars")!.rows.filter((r) => r.key === "bar_100g");
+  const [bar, ...more] = bars(["MUMBAI", "CHENNAI"]);
+  assert.equal(more.length, 0);
+  assert.equal(bar.rate?.latest_price, 12771);
+  assert.equal(bar.title, "100 g bar, 999");
+  assert.equal(bars(["MUMBAI"])[0].rate, undefined);
 });
 
 test("a rate last collected weeks ago is out of date", () => {
@@ -50,10 +48,11 @@ test("a live bar price stretches the day's own high and low", () => {
   assert.deepEqual([bar.day_high, bar.day_low], [12822.2, 12700]);
 });
 
-test("live means read in the last 30 seconds", () => {
+test("live means read since the last check on the busiest day, which waits a minute", () => {
   const now = Date.parse("2026-12-22T18:29:00Z");
   assert.equal(isLive(now - 6000, now), true);
-  assert.equal(isLive(now - 60000, now), false);
+  assert.equal(isLive(now - 70000, now), true);
+  assert.equal(isLive(now - 100000, now), false);
   assert.equal(isLive(null, now), false);
 });
 
@@ -138,19 +137,61 @@ test("paise show only on small amounts", () => {
   assert.equal(rupees(11906.8), "₹11,907");
 });
 
-test("cities with one price share a row, and split again when a price differs", () => {
-  const cities = ["CHENNAI", "BENGALURU", "MUMBAI", "COIMBATORE", "HYDERABAD"];
-  const bars = (prices: number[]) => buildBoardGroups(cities.map((city_code, i) => rate({ product_id: "bar_100g", city_code, latest_price: prices[i] })))[2].rows.slice(1);
-  const same = bars([12777, 12777, 12777, 12777, 12777]);
-  assert.equal(same.length, 1);
-  assert.match(same[0].note ?? "", /Chennai, Bengaluru, Mumbai, Coimbatore and Hyderabad/);
-  assert.equal(bars([12777, 12777, 12780, 12777, 12777]).length, 5);
-});
-
 test("a shared rate carries the day it was set, not today", () => {
   const gold = rate({ product_id: "rate_22k", latest_price: 11600, source_published_at: "2026-12-23T19:00:00Z" });
   assert.deepEqual(shareRate([gold]), { price: "₹11,600", day: "24 December", date: "2026-12-24" });
   assert.equal(shareRate([]), null);
+});
+
+test("a shared link is new on a new day, after a price change and on a festival without a rate", () => {
+  const share = { price: "₹11,640", day: "14 January" };
+  const at = (time: string) => Date.parse(`2027-01-${time}:00+05:30`);
+  assert.deepEqual(shareMessage(share, at("14T10:00")), { text: "22K gold, 14 January: ₹11,640 per gram", path: "/?d=2027-01-14-11640" });
+  assert.deepEqual(shareMessage(share, at("15T12:00"), "Happy Pongal"), { text: "Happy Pongal! 22K gold, 14 January: ₹11,640 per gram", path: "/?d=2027-01-15-11640" });
+  assert.notEqual(shareMessage({ ...share, price: "₹11,700" }, at("14T16:00")).path, shareMessage(share, at("14T10:00")).path);
+});
+
+test("silver has its own shared rate, message and address", () => {
+  const silver = rate({ product_id: "rate_silver", latest_price: 160.5, source_published_at: "2027-01-14T04:05:00Z" });
+  const share = shareRate([silver], "silver");
+  assert.deepEqual(share, { price: "₹160.50", day: "14 January", date: "2027-01-14" });
+  assert.equal(shareRate([silver]), null);
+  const sent = shareMessage(share!, Date.parse("2027-01-14T10:00:00+05:30"), null, "silver");
+  assert.deepEqual(sent, { text: "Silver, 14 January: ₹160.50 per gram", path: "/?d=2027-01-14-16050-silver" });
+  assert.equal(metalOf(sent.path.slice(4)), "silver");
+  assert.equal(metalOf("2027-01-14-11640"), "gold");
+  assert.equal(metalOf(undefined), "gold");
+});
+
+test("prices that stand still on a holiday are not called live, even while the supplier's clock ticks", () => {
+  const [moved, clock] = [Date.parse("2026-12-25T08:47:05+05:30"), Date.parse("2026-12-25T10:31:56+05:30")];
+  const saved = [rate({ product_id: "world_gold", latest_price: 3634.97 }), rate({ product_id: "world_silver", latest_price: 42.81 }), rate({ product_id: "dollar", latest_price: 92.88 })];
+  const live = (gold: number) => [rate({ product_id: "world_gold", latest_price: gold }), rate({ product_id: "world_silver", latest_price: 42.81 }), rate({ product_id: "dollar", latest_price: 92.94 })];
+  assert.equal(lastMoved(clock, live(3634.97), saved, moved), moved);
+  assert.equal(lastMoved(clock, live(3635.1), saved, moved), clock);
+  assert.equal(lastMoved(clock, live(3634.97), saved, null), clock);
+  assert.equal(lastMoved(clock, [], saved, moved), clock);
+});
+
+test("silver mode keeps the world market and shows silver below it", () => {
+  const time = "2026-12-24T10:00:00Z";
+  const rates = withSilverInRupees([
+    rate({ product_id: "world_silver", city_code: "ALL_INDIA", latest_price: 42.58, buy_price: 42.56, last_collected_at: time }),
+    rate({ product_id: "dollar", city_code: "ALL_INDIA", latest_price: 92.86, buy_price: 92.85, last_collected_at: "2026-12-24T09:00:00Z" }),
+    rate({ product_id: "contract_silver", city_code: "ALL_INDIA", latest_price: 150547 }),
+  ]);
+  const [world, silver, ...rest] = buildBoardGroups(rates, "silver");
+  assert.deepEqual(world, buildBoardGroups(rates)[0]);
+  assert.equal(rest.length, 0);
+  assert.deepEqual(silver.rows.map((r) => r.rate?.latest_price), [127123, 150547]);
+  assert.equal(silver.rows[0].rate?.last_collected_at, "2026-12-24T09:00:00Z");
+  assert.equal(withSilverInRupees([rate({ product_id: "world_silver" })]).length, 1);
+});
+
+test("silver news names silver, newest first, with safe links only", () => {
+  const story = (title: string, published_at: string, url = "https://a.b/c") => ({ title, url, source: "x", published_at, directional_implication: "" });
+  const found = silverStories([story("Silver falls", "2026-12-24T01:00:00Z"), story("Gold rises", "2026-12-24T02:00:00Z"), story("Gold and SILVER jump", "2026-12-24T03:00:00Z"), story("Silver", "2026-12-24T04:00:00Z", "javascript:x")]);
+  assert.deepEqual(found.map((s) => s.title), ["Gold and SILVER jump", "Silver falls"]);
 });
 
 test("GST is worked out from the prices", () => {
@@ -173,6 +214,7 @@ test("says whose rate is on show and why: Sunday, still early, a holiday, or a f
   assert.equal(whyNoRateToday(thursday, at("25T11:15"), at("25T09:47")), "unchecked");
   assert.equal(whyNoRateToday(thursday, at("25T11:15"), null), "unchecked");
   assert.match(oldRateNote(thursday, at("25T12:00"), looked)!, /^Due to a holiday, this is yesterday’s rate\./);
+  assert.match(oldRateNote(at("24T10:05"), at("25T12:00"), looked, "Pongal")!, /^Due to Pongal, this is yesterday’s rate\./);
   // Sunday names the day the rate is really from: Saturday, or Friday when Saturday had none
   assert.match(oldRateNote(at("26T09:40"), at("27T09:00"), null)!, /^The market is closed on Sundays, so this is Saturday’s rate\./);
   assert.match(oldRateNote(at("25T09:40"), at("27T09:00"), null)!, /this is Friday’s rate/);
@@ -188,4 +230,30 @@ test("a live price far from the last saved one is not believed", () => {
   assert.deepEqual(kept(3700, 47), ["world_gold", "world_silver"]);
   assert.deepEqual(kept(4200, 60), []);
   assert.equal(believable([rate("dollar", 92)], saved).length, 1);
+});
+
+test("a bill is the gold, the VA on it, then GST on both, and it adds up", () => {
+  assert.deepEqual(jewelleryBill(11560, 8, 12, 0.03), { gold: 92480, va: 11098, gst: 3107, total: 106685 });
+  assert.deepEqual(jewelleryBill(11560, 8, 0, 0.03), { gold: 92480, va: 0, gst: 2774, total: 95254 });
+  for (const [grams, va] of [[0.35, 7.5], [3.217, 14.25], [50, 3], [1000, 22]]) {
+    const bill = jewelleryBill(11560, grams, va, 0.03);
+    assert.equal(bill.gold + bill.va + bill.gst, bill.total);
+    assert.ok(Math.abs(bill.total - 11560 * grams * (1 + va / 100) * 1.03) <= 1.5);
+  }
+});
+
+test("other gold news leaves out city price lists, social posts, repeats and bad links", () => {
+  const story = (title: string, hour: number, url = `https://example.com/${hour}`) => ({ title, url, source: "Paper", published_at: `2026-12-25T${String(hour).padStart(2, "0")}:00:00Z`, directional_implication: "" });
+  const found = otherStories([
+    story("Gold demand holds firm in India; China trade subdued ahead of holidays - Paper", 1),
+    story("Gold fluctuates as traders weigh Fed rate outlook", 2),
+    story("Gold demand holds firm in India; China trade subdued", 3),
+    story("Gold rate in Hyderabad today, December 25: check 22K, 20K and 18K prices", 4),
+    story("Chennai gold price rises by Rs 200 per sovereign on December 25", 5),
+    story("Silver slips", 6),
+    story(`Gold ${"and a very long post ".repeat(10)}`, 7),
+    story("Gold holds steady", 8, "javascript:x"),
+    story("Lower gold prices kept demand str...", 9),
+  ]);
+  assert.deepEqual(found.map((s) => s.published_at.slice(11, 13)), ["03", "02"]);
 });

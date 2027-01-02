@@ -15,6 +15,10 @@ against down. The estimate uses news only once that clearly beats the same model
 A price trend (the rate's own change over 1 to 7 rates, or the world price's over 1 to 7 days) was tried as a second input
 on 2026-12-23 and left out: all nine versions missed by 3 to 7 rupees more.
 
+A past rate counts for less when its world price was already hours old: half as much at 12 hours. Over 41 rates up to
+2026-12-24 this missed by about 3 rupees less, which is still within luck (the standard error is 2), and it was behind on the
+last 14. Both versions are compared every morning.
+
 This is separate from EXPERIMENT_PROTOCOL_V1 and never writes to its forecast ledger.
 """
 from __future__ import annotations
@@ -66,6 +70,8 @@ IST = timezone(timedelta(hours=5, minutes=30))
 DAYS_SHOWN = 7
 # To say how far the world price has moved since a rate came out, a price from about that time is needed
 MAX_AGE_AT_PUBLICATION = timedelta(hours=3)
+# A past rate counts half as much when its world price was this old
+HALF_TRUST_AGE = timedelta(hours=12)
 
 Series = list[tuple[datetime, float]]
 
@@ -77,10 +83,15 @@ class TrainingRow:
     next_rate: float
     gap_drift: float
     cutoff: datetime
+    price_age: timedelta = timedelta(0)
 
     @property
     def target(self) -> float:
         return math.log(self.next_rate / self.rate)
+
+    @property
+    def trust(self) -> float:
+        return 1 / (1 + self.price_age / HALF_TRUST_AGE)
 
 
 @dataclass(frozen=True)
@@ -223,12 +234,12 @@ def news_balance(stories: list[Story], moment: datetime) -> float | None:
     return (up - down) / (up + down) if up + down else 0.0
 
 
-def _price_at(prices: Series, times: list[datetime], moment: datetime) -> float | None:
-    """The last world price known at that moment, or None if it was already too old."""
+def _price_at(prices: Series, times: list[datetime], moment: datetime) -> tuple[float, timedelta] | None:
+    """The last world price known at that moment and its age, or None if it was already too old."""
     i = bisect.bisect_right(times, moment) - 1
     if i < 0 or moment - times[i] > MAX_SPOT_AGE:
         return None
-    return prices[i][1]
+    return prices[i][1], moment - times[i]
 
 
 def build_rows(rates: Series, prices: Series, now: datetime) -> tuple[list[TrainingRow], float | None]:
@@ -239,35 +250,40 @@ def build_rows(rates: Series, prices: Series, now: datetime) -> tuple[list[Train
     for i, (published_at, rate) in enumerate(rates):
         upcoming = rates[i + 1] if i + 1 < len(rates) else None
         moment = upcoming[0] - CUTOFF_BEFORE_NEXT_RATE if upcoming else now
-        price = _price_at(prices, times, moment)
-        if price is None:
+        found = _price_at(prices, times, moment)
+        if found is None:
             continue
+        price, age = found
         gap = math.log(rate / price)
         drift = gap - sum(gaps[-GAP_WINDOW:]) / GAP_WINDOW if len(gaps) >= GAP_WINDOW else None
         gaps.append(gap)
         if upcoming is None:
             return rows, drift
         if drift is not None and upcoming[0] - published_at <= MAX_DAYS_BETWEEN_RATES:
-            rows.append(TrainingRow(published_at, rate, upcoming[1], drift, moment))
+            rows.append(TrainingRow(published_at, rate, upcoming[1], drift, moment, age))
     return rows, None
 
 
-def _ridge(inputs: np.ndarray, targets: np.ndarray, today: np.ndarray) -> float:
-    """Ridge regression on standardised inputs. Returns the predicted log change."""
-    scale = inputs.std(axis=0)
+def _ridge(inputs: np.ndarray, targets: np.ndarray, trust: np.ndarray, today: np.ndarray) -> float:
+    """Ridge regression on standardised inputs, with less trusted rows counting for less. Returns the predicted log change."""
+    share = trust * len(trust) / trust.sum()  # Adds up to the number of rows, so the ridge is as strong as without it
+    middle = np.average(inputs, axis=0, weights=share)
+    scale = np.sqrt(np.average((inputs - middle) ** 2, axis=0, weights=share))
     scale[scale == 0] = 1.0
-    z = (inputs - inputs.mean(axis=0)) / scale
-    weights = np.linalg.solve(z.T @ z + RIDGE_ALPHA * np.eye(z.shape[1]), z.T @ (targets - targets.mean()))
-    return float(targets.mean() + ((today - inputs.mean(axis=0)) / scale) @ weights)
+    z = (inputs - middle) / scale
+    base = float(np.average(targets, weights=share))
+    weighted = z.T * share
+    slopes = np.linalg.solve(weighted @ z + RIDGE_ALPHA * np.eye(z.shape[1]), weighted @ (targets - base))
+    return float(base + ((today - middle) / scale) @ slopes)
 
 
 def fit_predict(train: list[TrainingRow], drift: float) -> float:
-    return _ridge(np.array([[r.gap_drift] for r in train]), np.array([r.target for r in train]), np.array([drift]))
+    return _ridge(np.array([[r.gap_drift] for r in train]), np.array([r.target for r in train]), np.array([r.trust for r in train]), np.array([drift]))
 
 
 def fit_predict_with_news(train: list[tuple[TrainingRow, float]], drift: float, balance: float) -> float:
     inputs = np.array([[r.gap_drift, b] for r, b in train])
-    return _ridge(inputs, np.array([r.target for r, _ in train]), np.array([drift, balance]))
+    return _ridge(inputs, np.array([r.target for r, _ in train]), np.array([r.trust for r, _ in train]), np.array([drift, balance]))
 
 
 def _miss(row: TrainingRow, predicted: float) -> float:

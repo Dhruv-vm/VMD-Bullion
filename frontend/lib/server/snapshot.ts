@@ -1,5 +1,5 @@
 import { neon } from "@neondatabase/serverless";
-import { type BoardRate, type DailyRate, type NewsStory, grtRows } from "../rate-board";
+import { type BoardRate, type DailyRate, type NewsStory, grtRows, otherStories, silverStories } from "../rate-board";
 import archive from "./archive.json";
 import { type Model, type Series, type Stories, TROY_OUNCE_GRAMS, train } from "./estimate";
 import { PUBLIC_IDS } from "./ids";
@@ -14,14 +14,18 @@ import { setting } from "./runtime";
 export interface Snapshot {
   at: number;
   board: BoardRate[];
+  /** When a gold or silver market price last changed. Older copies have none. */
+  movedAt?: number | null;
   daily: { rate_22k: DailyRate[]; rate_silver: DailyRate[] };
   grt: { rows: Array<{ label: string; price: number }>; checkedAt: number } | null;
   model: Model;
-  news: { stories: NewsStory[]; publishedAt: number[]; collectedAt: string | null };
+  news: { stories: NewsStory[]; silver?: NewsStory[]; other?: NewsStory[]; publishedAt: number[]; collectedAt: string | null };
 }
 
 const DAY = 24 * 60 * 60_000;
-const DAILY_RATES = 8;
+const DAILY_RATES = 320; // a year without Sundays
+const SILVER_STORIES = 12;
+const OTHER_STORIES = 6;
 
 type Row = Record<string, unknown>;
 const iso = (value: unknown) => (value === null || value === undefined ? null : new Date(value as string).toISOString());
@@ -39,10 +43,13 @@ function worldPrices(rows: Row[]): Series {
   let dollar = 0;
   for (const row of rows) {
     if (row.product_id === "KJPL_SPOT_USDINR") dollar = Number(row.price);
-    else if (dollar > 0) prices.push([ms(row.observed_at), (Number(row.price) * dollar) / TROY_OUNCE_GRAMS]);
+    else if (row.product_id === "KJPL_SPOT_GOLD_USD" && dollar > 0) prices.push([ms(row.observed_at), (Number(row.price) * dollar) / TROY_OUNCE_GRAMS]);
   }
   return prices;
 }
+
+/** The Indian price of a 1 kg bar, in rupees per gram. */
+const barPrices = (rows: Row[]): Series => rows.filter((r) => r.product_id === "GOLD_1KG_9999").map((r) => [ms(r.observed_at), Number(r.price)]);
 
 export async function buildSnapshot(now = Date.now()): Promise<Snapshot> {
   // The Python side writes the address as postgresql+psycopg://
@@ -50,7 +57,7 @@ export async function buildSnapshot(now = Date.now()): Promise<Snapshot> {
   if (!address) throw new Error("DATABASE_URL is not set");
   const sql = neon(address);
   // One read-only round trip
-  const [latest, ranges, daily, rates, spots, stories, collected, labels] = await sql.transaction(
+  const [latest, ranges, daily, rates, spots, stories, collected, labels, moved] = await sql.transaction(
     [
       sql`select r.product_id, r.city_code, r.provider_id, r.latest_price, r.buy_price, r.source_published_at, r.last_collected_at, r.last_verified_at
           from bullion_latest_rates r join bullion_products p using (product_id)
@@ -62,7 +69,7 @@ export async function buildSnapshot(now = Date.now()): Promise<Snapshot> {
       sql`select distinct on (product_id, (source_published_at at time zone 'Asia/Kolkata')::date)
             product_id, (source_published_at at time zone 'Asia/Kolkata')::date::text as day, price
           from bullion_rate_observations
-          where product_id in ('MJDTA_GOLD_22K', 'MJDTA_SILVER') and validation_status = 'VALID' and source_published_at >= now() - interval '24 days'
+          where product_id in ('MJDTA_GOLD_22K', 'MJDTA_SILVER') and validation_status = 'VALID' and source_published_at >= now() - interval '370 days'
           order by product_id, (source_published_at at time zone 'Asia/Kolkata')::date desc, source_published_at desc, observed_at desc`,
       // One rate for each publication: the newest correction. A Sunday check that only repeats Saturday's rate is left out.
       sql`select source_published_at as at, (array_agg(coalesce(nullif(o.normalized_price_per_gram, 0), o.price) order by o.revision_number desc, o.observed_at desc, o.id desc))[1] as rate
@@ -75,7 +82,7 @@ export async function buildSnapshot(now = Date.now()): Promise<Snapshot> {
             and extract(dow from source_published_at at time zone 'Asia/Kolkata') <> 0)
           order by 1`,
       sql`select product_id, price, observed_at from bullion_rate_observations
-          where product_id in ('KJPL_SPOT_GOLD_USD', 'KJPL_SPOT_USDINR') and validation_status = 'VALID'
+          where product_id in ('KJPL_SPOT_GOLD_USD', 'KJPL_SPOT_USDINR', 'GOLD_1KG_9999') and validation_status = 'VALID'
           order by observed_at, product_id desc`,
       sql`select a.title, a.url, a.source, a.published_at, a.story_cluster_id, l.gold_impact, l.is_price_report, l.confidence
           from news_articles a left join lateral (
@@ -88,6 +95,9 @@ export async function buildSnapshot(now = Date.now()): Promise<Snapshot> {
           from news_labels l join news_articles a using (story_cluster_id)
           where l.model_name = 'deterministic_rules_v2' and a.first_seen_at is not null and not l.is_price_report
           group by l.story_cluster_id order by 1`,
+      // A price is only written down when it differs from the one before
+      sql`select max(observed_at) as at from bullion_rate_observations
+          where product_id in ('KJPL_SPOT_GOLD_USD', 'KJPL_SPOT_SILVER_USD', 'KJPL_GOLDDEC_INR_10G', 'KJPL_SILVERDEC_INR_1KG') and validation_status = 'VALID'`,
     ],
     { readOnly: true }
   );
@@ -109,8 +119,15 @@ export async function buildSnapshot(now = Date.now()): Promise<Snapshot> {
     }];
   });
 
-  const days = (product: string): DailyRate[] =>
-    daily.filter((r) => r.product_id === product).slice(0, DAILY_RATES).map((r) => ({ date: r.day as string, rate: Number(r.price) }));
+  // The archive, then the database. Up to November the 22K rate was saved under a 24K name, so gold comes from the series the estimate uses.
+  const past = archive as unknown as { rates: Series; silver: Array<[string, number]>; prices: Series; stories: Stories };
+  const goldRates = join(past.rates, rates.map((r): [number, number] => [ms(r.at), Number(r.rate)]), 60_000);
+  const goldDays = goldRates.map(([time, rate]): [string, number] => [new Date(time).toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" }), rate]);
+  const days = (product: string, before: Array<[string, number]>): DailyRate[] => {
+    const byDay = new Map(before);
+    for (const r of daily) if (r.product_id === product) byDay.set(r.day as string, Number(r.price));
+    return [...byDay].map(([date, rate]) => ({ date, rate })).sort((a, b) => b.date.localeCompare(a.date)).slice(0, DAILY_RATES);
+  };
 
   const grt = latest.filter((r) => r.provider_id === "grt");
   const rows = grtRows(grt.map((r) => ({ canonical_product_id: r.product_id as string, price_per_gram: Number(r.latest_price), observed_at: "" })));
@@ -124,7 +141,12 @@ export async function buildSnapshot(now = Date.now()): Promise<Snapshot> {
     if (!shown || (sure[story.confidence as string] ?? 2) < (sure[shown.confidence as string] ?? 2)) chosen.set(story.story_cluster_id as string, story);
   }
 
-  const past = archive as unknown as { rates: Series; prices: Series; stories: Stories };
+  // For silver, any story that names it, one paper for each
+  const asStory = (s: Row): NewsStory => ({ title: s.title as string, url: s.url as string, source: s.source as string, published_at: iso(s.published_at)!, directional_implication: s.gold_impact as string });
+  const newestOfEach = new Map([...stories].reverse().filter((s) => !s.is_price_report).map((s) => [s.story_cluster_id, asStory(s)]));
+
+  const unsorted = (s: NewsStory): NewsStory => ({ ...s, directional_implication: "" });
+
   const allStories: Stories = [
     ...past.stories.map(([minute, impact]): [number, number] => [minute * 60_000, impact]),
     ...labels.map((l): [number, number] => [ms(l.at), l.up === l.down ? 0 : l.up ? 1 : -1]),
@@ -132,19 +154,20 @@ export async function buildSnapshot(now = Date.now()): Promise<Snapshot> {
   return {
     at: now,
     board,
-    daily: { rate_22k: days("MJDTA_GOLD_22K"), rate_silver: days("MJDTA_SILVER") },
+    movedAt: moved[0]?.at ? ms(moved[0].at) : null,
+    daily: { rate_22k: days("MJDTA_GOLD_22K", goldDays), rate_silver: days("MJDTA_SILVER", past.silver) },
     grt: rows.length > 0 ? { rows, checkedAt: Math.max(...grt.map((r) => ms(r.last_verified_at ?? r.last_collected_at))) } : null,
     model: train(
-      join(past.rates, rates.map((r): [number, number] => [ms(r.at), Number(r.rate)]), 60_000),
+      goldRates,
       join(past.prices, worldPrices(spots)),
       allStories,
-      now
+      now,
+      barPrices(spots)
     ),
     news: {
-      stories: [...chosen.values()].map((s) => ({
-        title: s.title as string, url: s.url as string, source: s.source as string,
-        published_at: iso(s.published_at)!, directional_implication: s.gold_impact as string,
-      })),
+      stories: [...chosen.values()].map(asStory),
+      silver: silverStories([...newestOfEach.values()]).slice(0, SILVER_STORIES).map(unsorted),
+      other: otherStories([...newestOfEach].filter(([cluster]) => !chosen.has(cluster as string)).map(([, s]) => s)).slice(0, OTHER_STORIES).map(unsorted),
       publishedAt: stories.map((s) => ms(s.published_at)).filter((t) => now - t < DAY),
       collectedAt: iso(collected[0]?.at),
     },

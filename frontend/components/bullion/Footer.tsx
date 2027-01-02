@@ -1,9 +1,10 @@
 "use client";
 
 import React, { useEffect, useRef, useState } from "react";
+import type { Metal } from "../../lib/rate-board";
 import { TRAP_LINK } from "../../lib/site";
 import { wrap } from "./Section";
-import { SECTIONS } from "./SectionNav";
+import { sectionsOf } from "./SectionNav";
 import { type ShareRate, ShareButton } from "./ShareButton";
 
 const link = "underline-offset-4 hover:text-gold hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold";
@@ -27,45 +28,48 @@ function GiantLogo({ isCast }: { isCast: boolean }) {
   );
 }
 
-export function Footer({ rateText, share }: { rateText: string | null; share: ShareRate | null }) {
+export function Footer({ metal, rateText, share }: { metal: Metal; rateText: string | null; share: ShareRate | null }) {
   const giant = useRef<HTMLDivElement>(null);
   const [isCast, setIsCast] = useState(false);
 
-  // The bar drops into the giant logo when it scrolls into view
+  // The bar drops into the giant logo the first time it scrolls into view, and stays there
   useEffect(() => {
     if (!giant.current) return;
-    const observer = new IntersectionObserver(([entry]) => setIsCast(entry.isIntersecting), { threshold: 0.35 });
+    const observer = new IntersectionObserver(([entry]) => {
+      if (!entry.isIntersecting) return;
+      setIsCast(true);
+      observer.disconnect();
+    }, { threshold: 0.2 });
     observer.observe(giant.current);
     return () => observer.disconnect();
   }, []);
 
   return (
     <footer className="mt-auto overflow-hidden pb-[calc(3.5rem+env(safe-area-inset-bottom))] lg:pb-0">
-      <div className="bg-maroon text-ivory">
+      <div className="bg-maroon recolor bar-pattern-soft text-ivory">
         <div className={`${wrap} grid gap-x-16 gap-y-12 py-14 lg:grid-cols-[minmax(0,3fr)_minmax(0,1fr)_minmax(0,2fr)] lg:py-20`}>
           <div>
             <p className="max-w-[16ch] text-balance font-display text-3xl font-bold leading-[1.1] tracking-tight sm:text-5xl">Know the rate before you buy.</p>
-            {rateText ? <p className="mt-5 text-lg text-gold">22K gold is {rateText} a gram</p> : null}
+            {rateText ? <p className="mt-5 text-lg text-metal">{rateText}</p> : null}
             {share ? <ShareButton share={share} /> : null}
           </div>
-          <nav aria-label="Footer">
+          <nav aria-label="Footer" className="max-lg:hidden">
             <h2 className="font-display text-base font-bold text-gold">On this page</h2>
-            <ul className="mt-3 grid grid-cols-2 lg:grid-cols-1">
-              {SECTIONS.map(({ id, title }) => (
-                <li key={id}><a href={`#${id}`} className={`inline-block py-1.5 ${link}`}>{title}</a></li>
+            <ul className="mt-3 grid">
+              {sectionsOf(metal).map(({ id, title }) => (
+                <li key={id}><a href={`#${id}`} className={`inline-flex min-h-11 items-center ${link}`}>{title}</a></li>
               ))}
             </ul>
           </nav>
           <div>
             <h2 className="font-display text-base font-bold text-gold">About these rates</h2>
             <p className="mt-3 max-w-[52ch] text-ivory/85">
-              The Chennai jewellers&rsquo; association (MJDTA) sets the 22K and silver rates. Market prices come from data suppliers.
-              The estimate is an experiment. Check with your jeweller before you buy or sell.
+              These rates are a guide, and shops add their own charges. {metal === "gold" ? "The estimate is an experiment. " : ""}Check with your jeweller before you buy or sell.
             </p>
           </div>
         </div>
       </div>
-      <div ref={giant} className="bg-gold pt-8 lg:pt-12">
+      <div ref={giant} className="bg-gold recolor bar-pattern-gold pt-8 lg:pt-12">
         <div className={wrap}><GiantLogo isCast={isCast} /></div>
       </div>
       {/* For bots that ignore robots.txt: opening this blocks them for an hour. Hidden from people and screen readers. */}
