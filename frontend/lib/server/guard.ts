@@ -9,6 +9,8 @@ import { setting } from "./runtime.ts";
 export const COOKIE = "vmd_pass";
 export const PASS_SECONDS = 12 * 60 * 60;
 
+const MOST_KEPT = 20_000;
+
 const shared = globalThis as { vmdSecret?: string; vmdHits?: Map<string, { count: number; until: number }> };
 // Without SITE_SECRET a new one is made at each start; open pages then renew their pass by themselves.
 // Cloudflare runs many copies of the site at once, so there it must be set or a pass from one copy fails in another.
@@ -42,10 +44,24 @@ export function isFromThisSite(headers: Headers): boolean {
   }
 }
 
+/** The address limits go by. A home gets a whole block of IPv6 addresses, so those count as one. */
+export function networkOf(address: string): string {
+  if (!address.includes(":") || address.includes(".")) return address;
+  const [head, tail] = address.toLowerCase().split("::");
+  const start = head ? head.split(":") : [];
+  const end = tail ? tail.split(":") : [];
+  const all = tail === undefined ? start : [...start, ...Array(Math.max(8 - start.length - end.length, 0)).fill("0"), ...end];
+  return `${all.slice(0, 4).map((part) => part.replace(/^0+(?=.)/, "")).join(":")}::`;
+}
+
 /** Counts a request. False once `key` has made more than `limit` in the current minute. */
 export function isWithinLimit(key: string, limit: number, now = Date.now()): boolean {
   const all = hits();
-  if (all.size > 20_000) for (const [k, v] of all) if (v.until < now) all.delete(k);
+  if (all.size > MOST_KEPT) {
+    for (const [k, v] of all) if (v.until < now) all.delete(k);
+    // A flood of new addresses within one minute: start over rather than go through all of them on every request
+    if (all.size > MOST_KEPT) all.clear();
+  }
   const seen = all.get(key);
   if (!seen || seen.until < now) {
     all.set(key, { count: 1, until: now + 60_000 });

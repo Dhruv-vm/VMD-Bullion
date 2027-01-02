@@ -4,6 +4,9 @@ import type { NextRate } from "../../lib/site";
 import { BigPrice } from "./BigPrice";
 import { SectionTitle } from "./Section";
 
+/** Enough to see how good the guesses are. The facts below cover all of them. */
+const DAYS_SHOWN = 5;
+
 const formatRupees = (value: number) => `₹${formatPrice(value, 0)}`;
 
 /** Which way the guess points, or "same" when it is too close to call. */
@@ -12,12 +15,12 @@ function direction(estimate: number, current: number): "higher" | "lower" | "sam
   return Math.abs(change) < 10 ? "same" : change > 0 ? "higher" : "lower";
 }
 
-/** The reason in one or two sentences. Says Chennai follows the world price only when the guess agrees with it. */
+/** The reason in one or two sentences. Says the rate follows the world price only when the guess agrees with it. */
 function reason(pct: number | null, way: ReturnType<typeof direction>): string {
-  if (pct === null) return "It comes from the world gold price, which Chennai’s rate usually follows.";
-  if (Math.abs(pct) < 0.05) return "World gold has hardly moved in rupees since the last Chennai rate.";
-  const moved = `World gold has ${pct > 0 ? "gone up" : "gone down"} ${Math.abs(pct).toFixed(1)}% in rupees since the last Chennai rate.`;
-  return (pct > 0 ? "higher" : "lower") === way ? `${moved} Chennai’s rate usually follows.` : moved;
+  if (pct === null) return "It comes from the world gold price, which our rate usually follows.";
+  if (Math.abs(pct) < 0.05) return "World gold has hardly moved in rupees since the last rate.";
+  const moved = `World gold has ${pct > 0 ? "gone up" : "gone down"} ${Math.abs(pct).toFixed(1)}% in rupees since the last rate.`;
+  return (pct > 0 ? "higher" : "lower") === way ? `${moved} Our rate usually follows.` : moved;
 }
 
 /** The likely range as a bar, with the current rate and the guess marked on it. */
@@ -29,7 +32,7 @@ function LikelyRange({ low, high, estimate, current }: { low: number; high: numb
     <div className="mt-8">
       <p className="font-medium">Most likely between {formatRupees(low)} and {formatRupees(high)}</p>
       <div className="relative mt-5 h-4 bg-maroon/10" aria-hidden="true">
-        <span className="absolute inset-y-0 bg-gold" style={{ left: at(low), width: `${((high - low) / (to - from)) * 100}%` }} />
+        <span className="absolute inset-y-0 bg-focus" style={{ left: at(low), width: `${((high - low) / (to - from)) * 100}%` }} />
         <span className="absolute -inset-y-2 w-1 -translate-x-1/2 bg-ink/45" style={{ left: at(current) }} />
         <span className="absolute -inset-y-2 w-1.5 -translate-x-1/2 bg-maroon" style={{ left: at(estimate) }} />
       </div>
@@ -54,8 +57,8 @@ export function NextRatePanel({ data, now }: { data: NextRate | null; now: numbe
   const record = data?.all_tests;
   const way = data?.estimate && data.current_rate ? direction(data.estimate, data.current_rate) : null;
   return (
-    <section aria-labelledby="next-title">
-      <SectionTitle id="next-title" note="A computer’s guess, made from the world gold price. It changes through the day and can be wrong, so don’t buy or sell because of it.">
+    <section aria-labelledby="next-title" className="panel">
+      <SectionTitle id="next-title" note="A computer’s guess from live gold prices and the day’s news. It can be wrong, so don’t buy or sell because of it.">
         What could the next 22K rate be?
       </SectionTitle>
       <div className="grid gap-x-16 gap-y-12 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
@@ -66,6 +69,14 @@ export function NextRatePanel({ data, now }: { data: NextRate | null; now: numbe
             </p>
           )}
           {data?.status === "COLLECTING" ? <p>It needs {data.required_rows} past rates to learn from and has {data.training_rows} so far.</p> : null}
+          {data?.status === "SUNDAY" ? (
+            <>
+              <p className="font-display text-3xl font-bold leading-tight tracking-tight text-maroon">No guess on Sundays</p>
+              <p className="mt-4 max-w-[48ch] text-lg">
+                No new rate comes out today{data.current_rate ? <>, so it stays <strong>{formatRupees(data.current_rate)}</strong> for 1 gram</> : null}. The next guess is on Monday morning.
+              </p>
+            </>
+          ) : null}
           {data?.status === "WORLD_PRICE_TOO_OLD" ? (
             <p>
               No guess right now, because the world gold market is closed. Its last price is from {dayAndTime(parseTime(data.world_price_at), now)}. The
@@ -82,6 +93,7 @@ export function NextRatePanel({ data, now }: { data: NextRate | null; now: numbe
                   : `for 1 gram, ${formatRupees(Math.abs(Math.round(data.estimate - data.current_rate)))} ${way} than the rate now (${formatRupees(data.current_rate)})`}
               </p>
               <p className="mt-3 max-w-[48ch]">{reason(data.world_change_pct, way)}</p>
+              {data.news_push === null ? null : <p className="mt-1.5 max-w-[48ch]">{data.news_push === 0 ? "The day’s news didn’t move the guess." : `The day’s news moved the guess ${data.news_push > 0 ? "up" : "down"} by ${formatRupees(Math.abs(data.news_push))}.`}</p>}
               <LikelyRange low={data.likely_low} high={data.likely_high} estimate={data.estimate} current={data.current_rate} />
               <p className="mt-5 text-sm text-muted">Before GST. World price from {dayAndTime(parseTime(data.world_price_at), now)}.</p>
             </>
@@ -101,7 +113,7 @@ export function NextRatePanel({ data, now }: { data: NextRate | null; now: numbe
                 </tr>
               </thead>
               <tbody>
-                {data.days.map((day) => (
+                {data.days.slice(0, DAYS_SHOWN).map((day) => (
                   <tr key={day.date} className="border-b border-maroon/15">
                     <th scope="row" className="whitespace-nowrap py-2.5 pr-2 font-medium">{dayName(day.date, now)}</th>
                     <td className="py-2.5 pr-2 text-right font-bold sm:pr-4">{formatRupees(day.rate)}</td>
@@ -111,9 +123,6 @@ export function NextRatePanel({ data, now }: { data: NextRate | null; now: numbe
                 ))}
               </tbody>
             </table>
-            <p className="mt-4 max-w-[65ch] text-sm text-muted">
-              Each past guess is worked out with only what was known half an hour before that day&rsquo;s rate came out.
-            </p>
           </div>
         ) : null}
       </div>
@@ -121,17 +130,12 @@ export function NextRatePanel({ data, now }: { data: NextRate | null; now: numbe
       {data && record ? (
         <div className="mt-14">
           <h3 className="font-display text-base font-bold tracking-tight text-maroon">Can you trust it?</h3>
-          <dl className="mt-5 grid gap-x-10 gap-y-8 md:grid-cols-3">
+          <dl className="mt-5 grid gap-x-10 gap-y-8 md:grid-cols-2">
             <Fact value={`${formatRupees(Math.round(record.average_error))} off`}>
               is the usual miss for 1 gram, over the last {record.tests} rates. Saying &ldquo;no change&rdquo; every day misses by {formatRupees(Math.round(record.average_error_if_unchanged))}.
             </Fact>
             <Fact value={`${record.direction_right} out of ${record.direction_tests}`}>
               times it was right about the rate going up or down.
-            </Fact>
-            <Fact value={data.uses_news ? "News included" : "News not used yet"}>
-              {data.uses_news
-                ? "Adding the day’s news made the guesses closer, so it is part of them."
-                : `We test it too${data.news_tests ? `, on ${data.news_tests} rates so far` : ""}. It joins in once it makes the guesses closer.`}
             </Fact>
           </dl>
         </div>

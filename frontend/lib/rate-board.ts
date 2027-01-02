@@ -30,14 +30,6 @@ export interface BoardGroup {
   rows: BoardRow[];
 }
 
-const CITIES: Array<[string, string]> = [
-  ["CHENNAI", "Chennai"],
-  ["BENGALURU", "Bengaluru"],
-  ["MUMBAI", "Mumbai"],
-  ["COIMBATORE", "Coimbatore"],
-  ["HYDERABAD", "Hyderabad"],
-];
-
 /** A price from the live feed. Only the fields that change are sent. */
 export type LiveUpdate = Pick<BoardRate, "city_code" | "product_id" | "latest_price"> & Partial<BoardRate>;
 
@@ -56,6 +48,19 @@ function isOlder(a: LiveUpdate, b: LiveUpdate): boolean {
 
 /** How far a live price may be from the last saved one, at most 14 hours older, before it is not believed. */
 const BELIEVABLE = { metal: 0.12, silver: 0.2 };
+
+const MOVERS = ["world_gold", "world_silver", "contract_gold", "contract_silver"];
+
+/**
+ * When the market's prices last moved. The supplier's clock keeps ticking on holidays, so it is only believed once a price
+ * differs from the saved copy, which knows when they last changed. The dollar is left out: it moves on days gold doesn't.
+ */
+export function lastMoved(clock: number | null, live: LiveUpdate[], saved: BoardRate[], savedMovedAt: number | null | undefined): number | null {
+  if (!savedMovedAt) return clock;
+  const pairs = live.filter((r) => MOVERS.includes(r.product_id)).map((r) => [r.latest_price, findRate(saved, r.product_id)?.latest_price]);
+  const isSame = pairs.length > 0 && pairs.every(([now, before]) => now === before);
+  return isSame ? Math.min(clock ?? savedMovedAt, savedMovedAt) : clock;
+}
 
 /** Leaves out live prices no real market move explains, whether a mistake at the supplier or someone altering the file on its way. */
 export function believable(updates: LiveUpdate[], saved: BoardRate[]): LiveUpdate[] {
@@ -111,35 +116,52 @@ export function findRate(rates: BoardRate[], productId: string, cityCode?: strin
   return rates.find((r) => r.product_id === productId && (!cityCode || r.city_code === cityCode));
 }
 
-/** The 100 g bar in each city, or one row when every city has the same price, as it usually does. */
-function cityRows(rates: BoardRate[]): BoardRow[] {
-  const rows = CITIES.map(([code, name]) => ({
-    key: `bar_100g_${code}`,
-    title: `100 g bar, 999, ${name}`,
-    unit: "₹ per gram, 24K",
-    decimals: 2,
-    rate: findRate(rates, "bar_100g", code),
-  }));
-  const [first] = rows;
-  if (!first.rate || rows.some((r) => r.rate?.latest_price !== first.rate?.latest_price)) return rows;
-  const names = CITIES.map(([, name]) => name);
-  return [{ ...first, key: "bar_100g_ALL", title: "100 g bar, 999", note: `Same price in ${names.slice(0, -1).join(", ")} and ${names.at(-1)}` }];
+const OUNCE_GRAMS = 31.1034768;
+
+/** Adds the world silver price in rupees per kg, worked out from the live silver and dollar prices. It has no high or low of its own. */
+export function withSilverInRupees(rates: BoardRate[]): BoardRate[] {
+  const [silver, dollar] = [findRate(rates, "world_silver"), findRate(rates, "dollar")];
+  if (!silver || !dollar) return rates;
+  const perKg = (ounce: number, rupee: number) => Math.round((ounce * rupee * 1000) / OUNCE_GRAMS);
+  return [...rates, {
+    product_id: "world_silver_inr",
+    city_code: silver.city_code,
+    latest_price: perKg(silver.latest_price, dollar.latest_price),
+    buy_price: silver.buy_price && dollar.buy_price ? perKg(silver.buy_price, dollar.buy_price) : null,
+    // As old as the older of the two
+    last_collected_at: isOlder(silver, dollar) ? silver.last_collected_at : dollar.last_collected_at,
+  }];
 }
 
-export function buildBoardGroups(rates: BoardRate[]): BoardGroup[] {
+/** The world market is the same for both metals. Below it come the contracts and products of the one chosen. */
+export function buildBoardGroups(rates: BoardRate[], metal: Metal = "gold"): BoardGroup[] {
   const row = (key: string, title: string, unit: string, decimals: number): BoardRow => ({
     key, title, unit, decimals, rate: findRate(rates, key),
   });
+  const world: BoardGroup = {
+    key: "world",
+    title: "World market",
+    rows: [
+      row("world_gold", "Gold", "$ per ounce", 2),
+      row("world_silver", "Silver", "$ per ounce", 2),
+      row("dollar", "Dollar", "₹ per $1", 2),
+    ],
+  };
+  if (metal === "silver") {
+    return [
+      world,
+      {
+        key: "silver",
+        title: "Silver in rupees",
+        rows: [
+          { ...row("world_silver_inr", "World silver", "₹ per kg", 0), note: "Before import duty and tax" },
+          row("contract_silver", "Indian silver contract", "₹ per kg", 0),
+        ],
+      },
+    ];
+  }
   return [
-    {
-      key: "world",
-      title: "World market",
-      rows: [
-        row("world_gold", "Gold", "$ per ounce", 2),
-        row("world_silver", "Silver", "$ per ounce", 2),
-        row("dollar", "Dollar", "₹ per $1", 2),
-      ],
-    },
+    world,
     {
       key: "contracts",
       title: "Indian contracts",
@@ -153,7 +175,8 @@ export function buildBoardGroups(rates: BoardRate[]): BoardGroup[] {
       title: "Gold bars",
       rows: [
         row("bar_1kg", "1 kg bar, 99.99", "₹ per gram, 24K", 2),
-        ...cityRows(rates),
+        // Other cities have their own price now and then. This one goes with the rate on the page
+        { ...row("bar_100g", "100 g bar, 999", "₹ per gram, 24K", 2), rate: findRate(rates, "bar_100g", "CHENNAI") },
       ],
     },
   ];
@@ -180,9 +203,10 @@ export function newestCheck(rates: BoardRate[]): number | null {
   return times.length > 0 ? Math.max(...times) : null;
 }
 
-/** Collected in the last 30 seconds: the feed is read every 5. */
+/** Collected in the last minute and a half: longer than the longest wait between two checks. */
 export function isLive(newest: number | null, now: number): boolean {
-  return newest !== null && now - newest < 30_000;
+  // On a busy day open pages ask only once a minute (pace.ts), and that is still live
+  return newest !== null && now - newest < 90_000;
 }
 
 const indianDate = (time: number) => new Date(time).toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" });
@@ -312,6 +336,35 @@ export function newsSides(stories: NewsStory[]): NewsSide[] {
   return [side("BULLISH", "Could push gold up"), side("BEARISH", "Could push gold down")];
 }
 
+/** Stories about silver, newest first. They are sorted for gold only, so no direction is given. */
+export function silverStories(stories: NewsStory[]): NewsStory[] {
+  return stories.filter((s) => /\bsilver\b/i.test(s.title) && /^https?:\/\//i.test(s.url)).sort((a, b) => (parseTime(b.published_at) ?? 0) - (parseTime(a.published_at) ?? 0));
+}
+
+const CITY_PRICE_LIST = /\b(check|cities|per sovereign|bullion rates?|gold rates? (today|on|in)|(18|22|24)[ -]?(k|carat))\b/i;
+const LONGEST_HEADLINE = 170;
+const words = (title: string) => new Set(title.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? []);
+
+/** Gold stories that point neither way, newest first: no city price lists, no social posts or cut-off headlines, and one paper for the same story. */
+export function otherStories(stories: NewsStory[]): NewsStory[] {
+  const kept: { story: NewsStory; words: Set<string> }[] = [];
+  const newestFirst = [...stories].sort((a, b) => (parseTime(b.published_at) ?? 0) - (parseTime(a.published_at) ?? 0));
+  for (const story of newestFirst) {
+    const title = headline(story);
+    if (!/^https?:\/\//i.test(story.url) || !/\b(gold|bullion)\b/i.test(title) || CITY_PRICE_LIST.test(title) || title.length > LONGEST_HEADLINE || /(\.\.\.|…)$/.test(title)) continue;
+    const mine = words(title);
+    const isRepeat = kept.some((k) => [...mine].filter((w) => k.words.has(w)).length >= 0.6 * Math.min(mine.size, k.words.size));
+    if (!isRepeat) kept.push({ story, words: mine });
+  }
+  return kept.map((k) => k.story);
+}
+
+/** The heading over the scale. */
+export function newsHeading([up, down]: NewsSide[]): string {
+  if (up.stories.length === down.stories.length) return "Today’s news is evenly split";
+  return `Today’s news leans ${up.stories.length > down.stories.length ? "up" : "down"}`;
+}
+
 /** One plain sentence on which way the clear stories point. */
 export function newsLean(sides: NewsSide[]): string {
   const [up, down] = sides.map((s) => s.stories.length);
@@ -319,20 +372,52 @@ export function newsLean(sides: NewsSide[]): string {
   return `More news points ${up > down ? "up" : "down"}: ${Math.max(up, down)} of the ${up + down} clear ${up + down === 1 ? "story" : "stories"}.`;
 }
 
+export type Metal = "gold" | "silver";
+/** The jewellery rate of each metal, and what to call it in a sentence. */
+export const METALS = {
+  gold: { id: "rate_22k", name: "22K gold", short: "22K" },
+  silver: { id: "rate_silver", name: "Silver", short: "Silver" },
+} as const satisfies Record<Metal, { id: string; name: string; short: string }>;
+
+/** The metal in a shared link's address, such as 2027-01-14-160-silver. */
+export const metalOf = (day: string | string[] | undefined): Metal => (typeof day === "string" && day.endsWith("-silver") ? "silver" : "gold");
+
 /** The rate and day to share. The day is when the rate was set, so an old rate never carries today's date. */
-export function shareRate(rates: BoardRate[]): { price: string; day: string; date: string } | null {
-  const gold = findRate(rates, "rate_22k");
-  const published = parseTime(gold?.source_published_at);
-  if (!gold || published === null) return null;
+export function shareRate(rates: BoardRate[], metal: Metal = "gold"): { price: string; day: string; date: string } | null {
+  const rate = findRate(rates, METALS[metal].id);
+  const published = parseTime(rate?.source_published_at);
+  if (!rate || published === null) return null;
   const date = indianDate(published);
   const day = new Date(published).toLocaleDateString("en-IN", { timeZone: "Asia/Kolkata", day: "numeric", month: "long" });
-  return { price: rupees(gold.latest_price), day, date };
+  return { price: rupees(rate.latest_price), day, date };
+}
+
+/**
+ * The message and link the share button sends, with the wish on a festival.
+ * Apps remember a link's picture, so the link changes with the day it is shared and with the price.
+ */
+export function shareMessage(share: { price: string; day: string }, now: number, wish: string | null = null, metal: Metal = "gold"): { text: string; path: string } {
+  return {
+    text: `${wish ? `${wish}${wish.startsWith("Happy") ? "!" : "."} ` : ""}${METALS[metal].name}, ${share.day}: ${share.price} per gram`,
+    path: `/?d=${indianDate(now)}-${share.price.replace(/\D/g, "")}${metal === "silver" ? "-silver" : ""}`,
+  };
 }
 
 /** The GST in a rate, such as "3%", worked out from the prices before and after it. */
 export function gstPercent(net: BoardRate | undefined, gross: BoardRate | undefined): string {
   if (!net || !gross) return "";
   return `${Number(((gross.latest_price / net.latest_price - 1) * 100).toFixed(2))}%`;
+}
+
+/**
+ * A shop's bill: the gold, the value added (VA, the shop's making and wastage) as a part of the gold, then GST on both.
+ * Each line is a whole rupee and the total is their sum, so the bill adds up as shown.
+ */
+export function jewelleryBill(rate: number, grams: number, vaPercent: number, gstShare: number): { gold: number; va: number; gst: number; total: number } {
+  const gold = Math.round(rate * grams);
+  const va = Math.round((rate * grams * vaPercent) / 100);
+  const gst = Math.round(rate * grams * (1 + vaPercent / 100) * gstShare);
+  return { gold, va, gst, total: gold + va + gst };
 }
 
 /** News feeds often repeat the paper's name at the end of the headline. */
@@ -361,7 +446,7 @@ export function whyNoRateToday(published: number, now: number, checked: number |
 }
 
 /** Says whose rate is on show and why, such as "Due to a holiday, this is yesterday's rate." Null when it is today's. */
-export function oldRateNote(published: number, now: number, checked: number | null): string | null {
+export function oldRateNote(published: number, now: number, checked: number | null, festival: string | null = null): string | null {
   const why = whyNoRateToday(published, now, checked);
   if (why === null) return null;
   const show = (options: Intl.DateTimeFormatOptions) => new Date(published).toLocaleDateString("en-IN", { timeZone: "Asia/Kolkata", ...options });
@@ -373,7 +458,7 @@ export function oldRateNote(published: number, now: number, checked: number | nu
   return {
     sunday: `The market is closed on Sundays, so this is ${rate}. The next one is due on Monday morning.`,
     early: `Today’s rate isn’t out yet, so this is ${rate}. The new one usually comes by about 10:15 am.`,
-    holiday: `Due to a holiday, this is ${rate}. If a new one comes, it shows here by itself.`,
+    holiday: `Due to ${festival ?? "a holiday"}, this is ${rate}. If a new one comes, it shows here by itself.`,
     unchecked: `We couldn’t check today’s rate yet, so this is ${rate}. The new one shows here by itself.`,
   }[why];
 }

@@ -98,11 +98,31 @@ export function parseFeed(text: string, now: number): Feed {
   return feed;
 }
 
+/** The file is about 3 KB. Something far bigger is not it, and could use up the server's memory. */
+const MOST_BYTES = 200_000;
+
+export async function smallText(res: Response): Promise<string> {
+  const reader = res.body?.getReader();
+  if (!reader) return "";
+  const decoder = new TextDecoder();
+  let [text, size] = ["", 0];
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) return text + decoder.decode();
+    size += value.byteLength;
+    if (size > MOST_BYTES) {
+      await reader.cancel();
+      throw new Error("The live file is far too big");
+    }
+    text += decoder.decode(value, { stream: true });
+  }
+}
+
 export async function readFeed(): Promise<Feed> {
-  const res = await fetch(setting("LIVE_FEED_URL") ?? FEED, { cache: "no-store", headers: { "User-Agent": AGENT }, signal: AbortSignal.timeout(8_000) });
+  const res = await fetch(setting("LIVE_FEED_URL") ?? FEED, { cache: "no-store", headers: { "User-Agent": AGENT }, signal: AbortSignal.timeout(4_000) });
   if (!res.ok) throw new Error(`Live prices answered ${res.status}`);
   const now = Date.now();
-  const feed = parseFeed(await res.text(), now);
+  const feed = parseFeed(await smallText(res), now);
   if (feed.rates.length === 0) throw new Error("The live file had no usable prices");
   if (feed.movedAt !== null && feed.movedAt > now + 60_000) throw new Error("The live file is dated in the future");
   return feed;

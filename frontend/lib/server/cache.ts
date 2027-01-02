@@ -7,6 +7,11 @@ interface Entry {
 const store: Map<string, Entry> = ((globalThis as { vmdCache?: Map<string, Entry> }).vmdCache ??= new Map());
 const LOADING_MS = 10_000;
 
+/** Puts in an answer that was just made, so the next question does not get the one before it. */
+export function remember(key: string, value: unknown): void {
+  store.set(key, { value, at: Date.now(), loadingSince: 0 });
+}
+
 /**
  * One copy of each answer for all visitors, so a thousand open pages ask the source no more often than one.
  * Once the copy is older than `freshMs` one visitor's request fetches a new one; the others meanwhile get the old copy, and

@@ -7,22 +7,46 @@ const RATES = "kjpl-collector.yml";
 const NEWS = "news-collector.yml";
 
 // UTC time -> workflow, with Indian time beside it. Every time here must match the trigger in wrangler.jsonc.
-// MJDTA usually publishes between 9:25 and 9:50 am but was as late as 10:09, and sometimes changes
-// in the afternoon: between 2:30 and 6:05 pm in the days seen so far, so that stretch is checked every half hour.
+// MJDTA usually publishes between 9:25 and 10:35 am, so from 9:20 to 11:00 it is checked every 5 minutes, and each check is
+// saved about a minute later. The site copies it two minutes after each check (frontend/wrangler.jsonc). The rate sometimes
+// changes in the afternoon, between 2:30 and 6:05 pm in the days seen so far, so it is checked every half hour from 2:00 to 7:00 pm.
 const PLAN = {
+  "03:15": RATES, // 8:45 am, before the rate comes out: the estimate needs a fresh world price
+  "03:25": RATES, // 8:55 am, in case the one before did not get through
   "03:45": NEWS, // 9:15 am, so the news is in before the morning rate
-  "04:15": RATES, // 9:45 am
-  "04:45": RATES, // 10:15 am
-  "05:15": RATES, // 10:45 am
+  "03:50": RATES, // 9:20 am
+  "03:55": RATES,
+  "04:00": RATES, // 9:30 am
+  "04:05": RATES,
+  "04:10": RATES,
+  "04:15": RATES,
+  "04:20": RATES,
+  "04:25": RATES,
+  "04:30": RATES, // 10:00 am
+  "04:35": RATES,
+  "04:40": RATES,
+  "04:45": RATES,
+  "04:50": RATES,
+  "04:55": RATES,
+  "05:00": RATES,
+  "05:05": RATES,
+  "05:10": RATES,
+  "05:15": RATES,
+  "05:20": RATES,
+  "05:25": RATES,
+  "05:30": RATES, // 11:00 am
+  "08:30": RATES, // 2:00 pm
+  "09:00": RATES, // 2:30 pm
   "09:15": NEWS, // 2:45 pm
-  "09:45": RATES, // 3:15 pm
-  "10:15": RATES, // 3:45 pm
-  "10:45": RATES, // 4:15 pm
-  "11:15": RATES, // 4:45 pm
-  "11:45": RATES, // 5:15 pm
-  "12:15": RATES, // 5:45 pm
-  "12:45": RATES, // 6:15 pm
-  "13:15": RATES, // 6:45 pm
+  "09:30": RATES, // 3:00 pm
+  "10:00": RATES, // 3:30 pm
+  "10:30": RATES, // 4:00 pm
+  "11:00": RATES, // 4:30 pm
+  "11:30": RATES, // 5:00 pm
+  "12:00": RATES, // 5:30 pm
+  "12:30": RATES, // 6:00 pm
+  "13:00": RATES, // 6:30 pm
+  "13:30": RATES, // 7:00 pm
   "15:15": NEWS, // 8:45 pm
 };
 

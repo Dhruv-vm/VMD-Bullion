@@ -6,7 +6,7 @@
 /** The part of Cloudflare KV this site uses. */
 export interface Store {
   get(key: string, options: { type: "json"; cacheTtl: number }): Promise<unknown>;
-  put(key: string, value: string): Promise<void>;
+  put(key: string, value: string, options?: { expirationTtl: number }): Promise<void>;
 }
 
 export interface Limiter {

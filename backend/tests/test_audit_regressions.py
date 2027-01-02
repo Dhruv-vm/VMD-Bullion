@@ -306,9 +306,12 @@ def test_f03_stored_immutable_labels_prevent_retroactive_sign_flip(tmp_path: Pat
             status="SUCCESS",
             articles=articles,
             health={"queries_attempted": 5, "queries_succeeded": 5, "queries_failed": 0},
-            stats={"new_archive_count": 2, "live_count": 2},
+            # As on GitHub, where the collector keeps no files and so counts none itself
+            stats={"new_archive_count": 0, "live_count": 0},
             label_created_at=cutoff_t - timedelta(hours=1),
         )
+        saved_run = db.query(NewsCollectionRun).filter_by(run_id="run_before_t").one()
+        assert saved_run.new_archive_count == 2
 
         recs_before, runs_before = load_eligible_news_records_from_db(db, cutoff_time=cutoff_t)
         feat_before = compute_news_features_at_cutoff(cutoff_t, recs_before, runs_before)

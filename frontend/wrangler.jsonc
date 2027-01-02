@@ -13,18 +13,24 @@
     "html_handling": "none",
     "not_found_handling": "none",
     "binding": "ASSETS",
-    "run_worker_first": ["/*", "!/_next/static/*", "!/*/_next/static/*", "!/brand/*"]
+    "run_worker_first": ["/*", "!/_next/static/*", "!/*/_next/static/*", "!/brand/*", "!/festivals/*", "!/sw.js", "!/offline.html", "!/icon.svg", "!/apple-icon.png", "!/favicon.ico"]
   },
+  // On Cloudflare's paid plan add "LIVE_SECONDS": "5" to vars. Without it, pages ask less often the busier the site is (lib/server/pace.ts)
   // Secrets, set by "Deploy VMD Bullion.command": DATABASE_URL and SITE_SECRET
   // Take HIDE_FROM_SEARCH out when the site opens to everyone, so Google can list it
-  "vars": { "SITE_URL": "https://vmd-bullion.vmdportfolio.workers.dev", "CLIENT_IP_HEADER": "cf-connecting-ip", "HIDE_FROM_SEARCH": "yes" },
+  // The analytics token is public: it is in every page, and only names the site that a visit is counted for
+  "vars": { "SITE_URL": "https://vmd-bullion.vmdportfolio.workers.dev", "CLIENT_IP_HEADER": "cf-connecting-ip", "HIDE_FROM_SEARCH": "yes", "CF_ANALYTICS_TOKEN": "a8dcfeeb4a1745f3a5e62664bbfa389e" },
   // The copy of the rates that every visitor reads
   "kv_namespaces": [{ "binding": "RATES", "id": "d46261f6a2104f1c8706eacf8e413216" }],
+  // Tells the pages kept by one version from those of the next (lib/server/kept-page.ts)
+  "version_metadata": { "binding": "VERSION" },
   "ratelimits": [
-    { "name": "API_LIMIT", "namespace_id": "3001", "simple": { "limit": 600, "period": 60 } },
-    { "name": "PAGE_LIMIT", "namespace_id": "3002", "simple": { "limit": 120, "period": 60 } }
+    { "name": "API_LIMIT", "namespace_id": "3001", "simple": { "limit": 3000, "period": 60 } },
+    { "name": "PAGE_LIMIT", "namespace_id": "3002", "simple": { "limit": 600, "period": 60 } }
   ],
-  // UTC. 10 and 25 minutes after each collection, which deploy/cloudflare/rate-timer starts at :15 and :45
-  "triggers": { "crons": ["10,25,40,55 3,4,5,9,10,11,12,13,15 * * *"] },
+  // UTC. Two minutes after each check that deploy/cloudflare/rate-timer starts: a check is saved in about one, and a slow
+  // one is caught by the next copy. Every 5 minutes from 9:32 to 11:27 am, when the rate comes out. From 2 pm, after each half-hourly check. The free plan allows
+  // 5 triggers for the whole account and all 5 are used, so this site has to manage with two
+  "triggers": { "crons": ["2,7,12,17,22,27,32,37,42,47,52,57 4,5 * * *", "2,7,17,22,32,37,47,52,57 3,8,9,10,11,12,13,15 * * *"] },
   "observability": { "enabled": true }
 }

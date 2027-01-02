@@ -1,0 +1,48 @@
+name: Database backup
+
+on:
+  schedule:
+    - cron: '43 19 * * *' # 1:13 am in India, long after the day's last collection
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: database-backup
+  cancel-in-progress: false
+
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      rehearsal:
+        image: postgres:18
+        env:
+          POSTGRES_PASSWORD: rehearsal
+        ports: ['5432:5432']
+        options: --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install the same PostgreSQL version as the database
+        run: |
+          sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
+          sudo apt-get install -y postgresql-client-18
+          echo "/usr/lib/postgresql/18/bin" >> "$GITHUB_PATH"
+
+      # This repository is public, and so are its artifacts. Only the locked file ever leaves the job.
+      - name: Copy, rehearse a restore, and lock
+        env:
+          DATABASE_URL: ${{ secrets.NEON_RUNTIME_DATABASE_URL }}
+          BACKUP_PASSWORD: ${{ secrets.BACKUP_PASSWORD }}
+          REHEARSAL_URL: postgresql://postgres:rehearsal@localhost:5432/postgres
+        run: scripts/release/backup_database.sh backup
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: vmd-database
+          path: backup/*.dump.gpg
+          retention-days: 60
+          if-no-files-found: error

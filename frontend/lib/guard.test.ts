@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { countRequest, secondsBetweenChecks } from "./server/pace.ts";
 import { isRefusedBot, isTrapped, trap } from "./server/bots.ts";
-import { PASS_SECONDS, isFromThisSite, isPass, isWithinLimit, makePass } from "./server/guard.ts";
+import { PASS_SECONDS, isFromThisSite, isPass, isWithinLimit, makePass, networkOf } from "./server/guard.ts";
 
 test("a pass works only for its browser, unchanged, and until it runs out", () => {
   const now = Date.parse("2026-12-23T12:00:00Z");
@@ -46,4 +47,23 @@ test("a visitor caught by the trap is let back in after an hour", () => {
   assert.equal(isTrapped("1.2.3.4 bot", now + 1000), true);
   assert.equal(isTrapped("1.2.3.4 person", now + 1000), false);
   assert.equal(isTrapped("1.2.3.4 bot", now + 61 * 60_000), false);
+});
+
+test("one home's IPv6 addresses count as one, and other addresses stay apart", () => {
+  assert.equal(networkOf("2409:4072:0e81:5f3::1"), networkOf("2409:4072:e81:05f3:aaaa:bbbb:cccc:dddd"));
+  assert.notEqual(networkOf("2409:4072:e81:5f3::1"), networkOf("2409:4072:e81:5f4::1"));
+  assert.equal(networkOf("::1"), "0:0:0:0::");
+  assert.equal(networkOf("49.37.1.2"), "49.37.1.2");
+});
+
+test("pages are told to ask less often when the site is busy, and more often once it is quiet", () => {
+  const now = 1_000_000;
+  countRequest(now);
+  assert.equal(secondsBetweenChecks(), 10);
+  for (let i = 0; i < 100; i += 1) countRequest(now + i);
+  assert.equal(secondsBetweenChecks(), 40);
+  for (let i = 0; i < 100; i += 1) countRequest(now + 1000 + i);
+  assert.equal(secondsBetweenChecks(), 60);
+  countRequest(now + 10 * 60_000);
+  assert.equal(secondsBetweenChecks(), 10);
 });

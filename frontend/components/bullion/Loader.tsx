@@ -15,21 +15,43 @@ const screen = "fixed inset-0 z-50 flex flex-col items-center justify-center bg-
 /** Shown while the server is still fetching: the bar keeps dropping until the page arrives. */
 export function LoadingScreen() {
   return (
-    <div className={screen} role="status">
+    <div className={`loading ${screen}`} role="status">
       <CastingMark className="casting-loop" />
       <p className="mt-8 text-lg font-medium">Loading today&rsquo;s rates…</p>
     </div>
   );
 }
 
-/** The opening: one drop of the bar over a page that is already there. Once per visit, and CSS only, so it can't get stuck. */
-export function Splash() {
+/** The opening: one drop of the bar over a page that is already there. On every new visit and reload, and CSS only, so it can't get stuck. */
+export function Splash({ onlyOnReload = false }: { onlyOnReload?: boolean }) {
   return (
-    <div className={`splash pointer-events-none ${screen}`} aria-hidden="true">
+    <div className={`splash pointer-events-none ${onlyOnReload ? "only-again" : ""} ${screen}`} aria-hidden="true">
       <CastingMark className="casting-once" />
     </div>
   );
 }
 
-/** Runs before the first paint: marks repeat views in the same visit, which skip the opening. */
-export const SPLASH_SCRIPT = `try{if(sessionStorage.vmdSeen)document.documentElement.classList.add("seen");sessionStorage.vmdSeen=1}catch(e){}`;
+/**
+ * Runs before the first paint. On <html> it sets
+ *   "seen"          coming back to the page within a visit, which skips the opening
+ *   "again"         a reload: on a festival the logo opens the page then, and not the whole wish once more
+ *   "opens-silver"  a link that opens in silver, or a reload while silver was chosen
+ * A page reloaded near its top starts exactly at the top, with the whole bar in view. Further down, the browser keeps the place.
+ */
+export const SPLASH_SCRIPT = `try{
+var root=document.documentElement.classList,kept=sessionStorage,entry=performance.getEntriesByType("navigation")[0],isReload=!!entry&&entry.type==="reload";
+var isSilver=location.search.endsWith("-silver");
+if(isReload&&kept.vmdMetal)isSilver=kept.vmdMetal==="silver";
+if(!isReload)kept.removeItem("vmdMetal");
+if(isSilver)root.add("opens-silver");
+if(isReload)root.add("again");else if(kept.vmdSeen)root.add("seen");
+kept.vmdSeen=1;
+if(isReload&&kept.vmdPlace==="top"){
+history.scrollRestoration="manual";
+if(location.hash)history.replaceState(history.state,"",location.pathname+location.search);
+var toTop=function(){scrollTo(0,0)};
+addEventListener("DOMContentLoaded",toTop);
+addEventListener("load",function(){toTop();requestAnimationFrame(function(){toTop();history.scrollRestoration="auto"})});
+}
+addEventListener("pagehide",function(){try{kept.vmdPlace=scrollY<innerHeight/2?"top":""}catch(e){}});
+}catch(e){}`;
