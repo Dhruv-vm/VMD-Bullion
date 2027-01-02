@@ -5,7 +5,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ---
 
-## [Unreleased] - PR C: one-page live rates
+## [1.0.1]
+
+- **Older phones and browsers get the full design.** Browsers from before 2022 (such as iPhones on iOS 14) showed the page as plain text. Styles, heights and code are now translated for them when the site is built, and `frontend/lib/old-browsers.ts` adds what they lack. Newer browsers look exactly the same: every element was compared on five screen sizes.
+- A security fix for `js-yaml`, which is only used to check the code.
+
+## [1.0.0] - PR C: one-page live rates
 
 ### Added
 - **The rate stays in sight on a phone**: the gold bar shrinks as the page scrolls, down to a slim bar with the logo that stays at the top. A tap goes back up.

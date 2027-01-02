@@ -11,7 +11,7 @@ VMD Bullion turns a trade full of crowded price boards into one page anyone can 
 
 <br />
 
-<img alt="Version 1.0.0" src="https://img.shields.io/badge/Version-1.0.0-F4B223?style=flat-square&labelColor=5E0F2B" />
+<img alt="Version 1.0.1" src="https://img.shields.io/badge/Version-1.0.1-F4B223?style=flat-square&labelColor=5E0F2B" />
 <img alt="Next.js 16" src="https://img.shields.io/badge/Next.js-16-5E0F2B?style=flat-square&logo=nextdotjs&logoColor=FFF8EA" />
 <img alt="React 19" src="https://img.shields.io/badge/React-19-5E0F2B?style=flat-square&logo=react&logoColor=F4B223" />
 <img alt="TypeScript 5" src="https://img.shields.io/badge/TypeScript-5-5E0F2B?style=flat-square&logo=typescript&logoColor=F4B223" />
