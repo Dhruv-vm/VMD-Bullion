@@ -10,6 +10,7 @@ const NEWS = "news-collector.yml";
 // MJDTA usually publishes between 9:25 and 10:35 am, so from 9:20 to 11:00 it is checked every 5 minutes, and each check is
 // saved about a minute later. The site copies it two minutes after each check (frontend/wrangler.jsonc). The rate sometimes
 // changes in the afternoon, between 2:30 and 6:05 pm in the days seen so far, so it is checked every half hour from 2:00 to 7:00 pm.
+// On 2 January 2027 it changed at 11:51 am, when nothing was looking, so it is also checked every 15 minutes from 11:15 am to 1:45 pm.
 const PLAN = {
   "03:15": RATES, // 8:45 am, before the rate comes out: the estimate needs a fresh world price
   "03:25": RATES, // 8:55 am, in case the one before did not get through
@@ -35,6 +36,17 @@ const PLAN = {
   "05:20": RATES,
   "05:25": RATES,
   "05:30": RATES, // 11:00 am
+  "05:45": RATES, // 11:15 am
+  "06:00": RATES,
+  "06:15": RATES,
+  "06:30": RATES, // 12:00 noon
+  "06:45": RATES,
+  "07:00": RATES,
+  "07:15": RATES,
+  "07:30": RATES, // 1:00 pm
+  "07:45": RATES,
+  "08:00": RATES,
+  "08:15": RATES, // 1:45 pm
   "08:30": RATES, // 2:00 pm
   "09:00": RATES, // 2:30 pm
   "09:15": NEWS, // 2:45 pm

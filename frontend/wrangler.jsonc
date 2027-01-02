@@ -30,7 +30,8 @@
   ],
   // UTC. Two minutes after each check that deploy/cloudflare/rate-timer starts: a check is saved in about one, and a slow
   // one is caught by the next copy. Every 5 minutes from 9:32 to 11:27 am, when the rate comes out. From 2 pm, after each half-hourly check. The free plan allows
-  // 5 triggers for the whole account and all 5 are used, so this site has to manage with two
-  "triggers": { "crons": ["2,7,12,17,22,27,32,37,42,47,52,57 4,5 * * *", "2,7,17,22,32,37,47,52,57 3,8,9,10,11,12,13,15 * * *"] },
+  // 5 triggers for the whole account and all 5 are used, so this site has to manage with two.
+  // The second one runs in the other hours too, only to keep a ready page (lib/timer.ts)
+  "triggers": { "crons": ["2,7,12,17,22,27,32,37,42,47,52,57 4,5 * * *", "2,7,17,22,32,37,47,52,57 0-3,6-23 * * *"] },
   "observability": { "enabled": true }
 }

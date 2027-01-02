@@ -5,6 +5,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ---
 
+## [1.0.2]
+
+- **Rates are checked at midday too**, every 15 minutes from 11:15 am to 1:45 pm, and copied to the site two minutes later. On 2 January the association changed the rate at 11:51 am, and the site showed the old one until 1:32 pm, because nothing was checked between 11:00 and 2:00.
+- **A ready page all day and night.** It was there only while rates were being collected, so around midday and at night each fresh server drew the page itself, which takes far more computing than the free plan allows. The timer now draws it at least every 10 minutes round the clock (`frontend/lib/timer.ts`), without waking the database. 496 of the 1,000 free writes a day are used.
+- A ready page from before midnight is not used after it, because it says "today".
+
 ## [1.0.1]
 
 - **Older phones and browsers get the full design.** Browsers from before 2022 (such as iPhones on iOS 14) showed the page as plain text. Styles, heights and code are now translated for them when the site is built, and `frontend/lib/old-browsers.ts` adds what they lack. Newer browsers look exactly the same: every element was compared on five screen sizes.

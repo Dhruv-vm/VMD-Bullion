@@ -33,3 +33,12 @@ test("a store that fails means the page is drawn, not an error", async () => {
   setHost({ VERSION: { id: "v1" }, RATES: { get: async () => { throw new Error("down"); }, put: async () => {} } });
   assert.equal(await keptPage("gold", 0, page.at), null);
 });
+
+test("a page from before midnight in India is not used after it", async () => {
+  storeFor("v1");
+  const midnight = Date.UTC(2027, 0, 4, 18, 30);
+  const late = { ...page, at: midnight - 60_000 };
+  await keepPage("gold", late);
+  assert.deepEqual(await keptPage("gold", 0, midnight - 1), late);
+  assert.equal(await keptPage("gold", 0, midnight), null);
+});

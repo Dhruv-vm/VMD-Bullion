@@ -15,7 +15,7 @@ export interface KeptPage {
   html: string;
 }
 
-/** The timer runs at least every 10 minutes while the market is open. An older page is not used, so the day on it is never wrong for long. */
+/** The timer draws a page at least every 10 minutes (lib/timer.ts). An older one is not used. */
 export const KEPT_MS = 11 * 60_000;
 
 /** Each version of the site keeps its own page, since an old page asks for files that a new version no longer has. */
@@ -29,10 +29,13 @@ export async function keepPage(metal: Metal, page: KeptPage): Promise<void> {
   if (key) await host().RATES?.put(key, JSON.stringify(page), { expirationTtl: 3600 });
 }
 
-/** The kept page, or null when it is missing, too old, or has older rates than the ones saved now. */
+/** The page says "today" and "yesterday", so one from before midnight in India is not used after it. */
+const dayOf = (ms: number): number => Math.floor((ms + 5.5 * 3_600_000) / 86_400_000);
+
+/** The kept page, or null when it is missing, too old, from the day before, or has older rates than the ones saved now. */
 export async function keptPage(metal: Metal, ratesAt: number, now = Date.now()): Promise<KeptPage | null> {
   const key = keyOf(metal);
   if (!key) return null;
   const page = (await host().RATES?.get(key, { type: "json", cacheTtl: 60 }).catch(() => null)) as KeptPage | null | undefined;
-  return page && now - page.at < KEPT_MS && page.ratesAt >= ratesAt ? page : null;
+  return page && now - page.at < KEPT_MS && dayOf(page.at) === dayOf(now) && page.ratesAt >= ratesAt ? page : null;
 }
