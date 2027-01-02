@@ -5,6 +5,7 @@ import "@fontsource/unbounded/latin-ext-700.css"; // has the rupee sign
 import { FestivalGreeting } from "../components/bullion/Festival";
 import { SPLASH_SCRIPT, Splash } from "../components/bullion/Loader";
 import { festivalOn } from "../lib/festivals";
+import { OLD_BROWSERS_SCRIPT } from "../lib/old-browsers";
 import { setting } from "../lib/server/runtime";
 import { version } from "../package.json";
 import "./globals.css";
@@ -43,6 +44,7 @@ export default function RootLayout({
     >
       {/* Extensions such as Grammarly add attributes to <body> before React starts, and the script below adds a class to <html> */}
       <body className="min-h-full flex flex-col" suppressHydrationWarning>
+        <script dangerouslySetInnerHTML={{ __html: OLD_BROWSERS_SCRIPT }} />
         <script dangerouslySetInnerHTML={{ __html: SPLASH_SCRIPT }} />
         {festival ? <FestivalGreeting festival={festival} /> : null}
         <Splash onlyOnReload={Boolean(festival)} />
