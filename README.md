@@ -11,7 +11,7 @@ VMD Bullion turns a trade full of crowded price boards into one page anyone can 
 
 <br />
 
-<img alt="Version 1.0.2" src="https://img.shields.io/badge/Version-1.0.2-F4B223?style=flat-square&labelColor=5E0F2B" />
+<img alt="Version 1.0.3" src="https://img.shields.io/badge/Version-1.0.3-F4B223?style=flat-square&labelColor=5E0F2B" />
 <img alt="Next.js 16" src="https://img.shields.io/badge/Next.js-16-5E0F2B?style=flat-square&logo=nextdotjs&logoColor=FFF8EA" />
 <img alt="React 19" src="https://img.shields.io/badge/React-19-5E0F2B?style=flat-square&logo=react&logoColor=F4B223" />
 <img alt="TypeScript 5" src="https://img.shields.io/badge/TypeScript-5-5E0F2B?style=flat-square&logo=typescript&logoColor=F4B223" />
@@ -135,7 +135,9 @@ The page never passes an old rate off as new.
 | **Before 11:15 am** | Today's rate isn't out yet, and when it usually comes |
 | **After 11:15 am, still nothing** | Due to a holiday, this is yesterday's rate. Said only when the rate was looked for that morning; if the check failed, it says that instead |
 | **Markets shut** | "Markets are closed", with the time prices last moved |
+| **Slow internet** | The logo and “Loading today’s rates” until the page is there, on a device that has opened the site before |
 | **No internet** | No rate at all, until the device is back online |
+| **A fault on our side** | A page that says so and opens the rates by itself when they are back |
 
 The holiday message needs no list to keep up to date. The page goes by whether a rate came.
 

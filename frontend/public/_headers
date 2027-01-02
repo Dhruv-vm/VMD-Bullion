@@ -1,0 +1,8 @@
+# Files whose names change with their content never have to be asked for twice. This file replaces the one vinext would make
+/_next/static/*
+  Cache-Control: public, max-age=31536000, immutable
+# Logos and festival pictures are asked for again once a day, so that a slow visit doesn't wait for them
+/brand/*
+  Cache-Control: public, max-age=86400, stale-while-revalidate=604800
+/festivals/*
+  Cache-Control: public, max-age=86400, stale-while-revalidate=604800

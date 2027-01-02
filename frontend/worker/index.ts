@@ -6,6 +6,7 @@ import { keepPage, keptPage } from "../lib/server/kept-page";
 import { countRequest } from "../lib/server/pace";
 import { type Host, setHost } from "../lib/server/runtime";
 import { getLive, getSite, ratesSavedAt, saveSnapshot } from "../lib/server/site-data";
+import { isOpening, troublePage } from "../lib/server/trouble-page";
 import { jobAt } from "../lib/timer";
 
 /*
@@ -49,7 +50,21 @@ function pageAddress(url: URL): string {
 }
 
 const worker = {
+  /** The answer, or our own error page when there is none to give to a person. */
   async fetch(request: Request, env: Host, ctx: ExecutionContext): Promise<Response> {
+    const isPage = isOpening(request);
+    try {
+      const answer = await worker.answer(request, env, ctx);
+      if (!isPage || (answer.status < 500 && answer.status !== 429)) return answer;
+      return await troublePage(env, answer.status === 429 ? "busy" : "trouble");
+    } catch (error) {
+      console.error("The page could not be made.", error);
+      if (isPage) return troublePage(env, "trouble");
+      return Response.json({ error: "Something went wrong" }, { status: 500, headers: API_HEADERS });
+    }
+  },
+
+  async answer(request: Request, env: Host, ctx: ExecutionContext): Promise<Response> {
     setHost(env);
     countRequest();
     const url = new URL(request.url);
@@ -119,6 +134,7 @@ const worker = {
     if (isOdd || !ROUTES.has(pathname)) {
       if (!missing || Date.now() - missing.at > MISSING_MS) {
         const page = await handler.fetch(new Request(new URL("/not-found", url), { headers: CLEAN_HEADERS }), env, ctx);
+        if (page.status >= 500) return page;
         const headers = new Headers(page.headers);
         headers.delete("Set-Cookie");
         missing = { html: await page.arrayBuffer(), headers, at: Date.now() };
