@@ -1,16 +1,17 @@
 <div align="center">
 
-<img src="docs/branding/banner.webp" alt="VMD Bullion: know the rate before you buy. Today's 22K gold rate on a computer and a phone." width="100%" />
+<img src="docs/branding/banner.webp" alt="VMD Bullion: know the rate before you buy. Today's gold rate on a computer and the silver rate on a phone." width="100%" />
 
 <br />
 <br />
 
-**Today's 22K gold rate. Live prices. An honest guess at the next rate.**
+**Today's gold and silver rates. Live prices. An honest guess at the next gold rate.**
 
-VMD Bullion turns a trade full of crowded price boards into one page anyone can read: what gold is today, what your weight costs, where the market is moving, and how far to trust the forecast.
+VMD Bullion turns a trade full of crowded price boards into one page anyone can read: what gold and silver are today, what your weight costs, where the market is moving, and how far to trust the forecast.
 
 <br />
 
+<img alt="Version 1.0.0" src="https://img.shields.io/badge/Version-1.0.0-F4B223?style=flat-square&labelColor=5E0F2B" />
 <img alt="Next.js 16" src="https://img.shields.io/badge/Next.js-16-5E0F2B?style=flat-square&logo=nextdotjs&logoColor=FFF8EA" />
 <img alt="React 19" src="https://img.shields.io/badge/React-19-5E0F2B?style=flat-square&logo=react&logoColor=F4B223" />
 <img alt="TypeScript 5" src="https://img.shields.io/badge/TypeScript-5-5E0F2B?style=flat-square&logo=typescript&logoColor=F4B223" />
@@ -33,7 +34,7 @@ VMD Bullion turns a trade full of crowded price boards into one page anyone can 
 <br />
 
 > [!NOTE]
-> The site is in its trial run until 1 January 2027, so search engines are asked not to list it yet. The estimate is an experiment, not financial advice. Check with your jeweller before you buy or sell.
+> **Version 1.0.0 went live on 2 January 2027.** The estimate is an experiment, not financial advice. Check with your jeweller before you buy or sell.
 
 <br />
 
@@ -60,7 +61,7 @@ VMD Bullion turns a trade full of crowded price boards into one page anyone can 
 **The build**<br />
 [How it works](#how-it-works) · [Technology](#technology)<br />
 [Project structure](#project-structure)<br />
-[Run it](#run-it) · [Tests](#tests) · [Publish it](#publish-it)
+[Run it](#run-it) · [Tests](#tests) · [Publish and go back](#publish-and-go-back)
 
 </td>
 </tr>
@@ -90,7 +91,13 @@ The same bar shape becomes the hero on a phone, the calculator on a computer, th
 <img src="docs/branding/identity-colours.webp" alt="Colours: maroon 5E0F2B, deep maroon 470A20, turmeric gold F4B223, ivory FFF8EA, white" width="100%" />
 <img src="docs/branding/identity-type.webp" alt="Type: Unbounded Bold for the rate and titles, Geist for everything you read" width="100%" />
 
-<sub>Maroon and turmeric come from the temple jewellery box, not from a trading screen. Gold text never goes on white or ivory: it's too pale to read.</sub>
+### Two metals, two colours
+
+<img src="docs/branding/showcase-metals.webp" alt="The gold page in maroon and turmeric gold beside the silver page in midnight blue and cool white, each with its own logo" width="100%" />
+
+Switch to silver and silver pours into the bar. The logo, colours, rate, weights, chart, bill, news and shared link all follow.
+
+<sub>Maroon and turmeric come from the temple jewellery box, not from a trading screen. Silver has its own midnight blue and cool white. Gold text never goes on white or ivory: it's too pale to read.</sub>
 
 <br />
 
@@ -99,26 +106,26 @@ The same bar shape becomes the hero on a phone, the calculator on a computer, th
 
 ## What it does
 
-<img src="docs/branding/showcase-buyers.webp" alt="Price by weight, the last seven rates, live market prices and the phone view" width="100%" />
+<img src="docs/branding/showcase-buyers.webp" alt="Price by weight, the rate chart for a week and for three months, and the jewellery bill" width="100%" />
 
 <table>
 <tr>
-<td width="50%" valign="top"><img src="docs/branding/icons/rate.svg" width="56" alt="" /><br /><b>Today's 22K rate</b><br />Set by the Chennai jewellers' association (MJDTA), with the time it was set and the change since the day before.</td>
-<td width="50%" valign="top"><img src="docs/branding/icons/weight.svg" width="56" alt="" /><br /><b>How much gold?</b><br />1 gram, 1 sovereign, 10 grams or any weight you type, with and without GST.</td>
+<td width="50%" valign="top"><img src="docs/branding/icons/rate.svg" width="56" alt="" /><br /><b>Today's gold and silver rates</b><br />The rate jewellers start from, set by their association (MJDTA), with the time it was set and the change since the day before.</td>
+<td width="50%" valign="top"><img src="docs/branding/icons/weight.svg" width="56" alt="" /><br /><b>How much gold?</b><br />1 gram, 1 sovereign, 10 grams or any weight you type, with and without GST. Silver goes up to 1 kg.</td>
 </tr>
 <tr>
 <td width="50%" valign="top"><img src="docs/branding/icons/live.svg" width="56" alt="" /><br /><b>Live market prices</b><br />World gold and silver, the dollar and Indian contracts. A price flashes green when it rises and red when it falls.</td>
-<td width="50%" valign="top"><img src="docs/branding/icons/bars.svg" width="56" alt="" /><br /><b>Gold bars in five cities</b><br />Chennai, Bengaluru, Mumbai, Coimbatore and Hyderabad, in one row while they are the same.</td>
+<td width="50%" valign="top"><img src="docs/branding/icons/bars.svg" width="56" alt="" /><br /><b>The rate over time</b><br />1 week day by day, then 1 month and 3 months as a market chart. Touch any day to read its rate. Days without a saved rate are dotted, never filled in.</td>
 </tr>
 <tr>
-<td width="50%" valign="top"><img src="docs/branding/icons/news.svg" width="56" alt="" /><br /><b>News that could move gold</b><br />The last 24 hours of headlines, split into "could push gold up" and "could push gold down", with the rest one click away.</td>
-<td width="50%" valign="top"><img src="docs/branding/icons/share.svg" width="56" alt="" /><br /><b>Share today's rate</b><br />A shared link carries a picture with the rate at that moment, drawn on the server. Nobody can change its price by editing the link.</td>
+<td width="50%" valign="top"><img src="docs/branding/icons/news.svg" width="56" alt="" /><br /><b>News that could move gold</b><br />The last 24 hours of headlines, on a scale that leans to the side with more news, with the rest one click away.</td>
+<td width="50%" valign="top"><img src="docs/branding/icons/share.svg" width="56" alt="" /><br /><b>Share today's rate</b><br />A shared link carries a picture with the gold or silver rate at that moment, drawn on the server. Nobody can change its price by editing the link.</td>
 </tr>
 </table>
 
 ### Days that are not normal
 
-<img src="docs/branding/showcase-days.webp" alt="Four states: a holiday, no internet, a wrong address, and the picture on a shared link" width="100%" />
+<img src="docs/branding/showcase-days.webp" alt="No internet, a wrong address, and the pictures on shared links for gold and silver" width="100%" />
 
 The page never passes an old rate off as new.
 
@@ -136,13 +143,11 @@ The holiday message needs no list to keep up to date. The page goes by whether a
 
 At the end of the page: type the weight and the shop's VA (making and wastage). The page shows the gold, the VA, 3% GST and what you pay: `rate x grams + VA % + GST`.
 
-### Festival banners
+### Festivals
 
-<img src="docs/branding/festivals.webp" alt="The festival banners, each drawn from the gold bar in the logo" width="100%" />
+On 24 Hindu festivals and national days the site dresses up by itself, and it all leaves at midnight in India. Every picture is drawn from the gold bar in the logo. What they look like is a surprise: come back on the day.
 
-On 22 occasions in 2027, from Pongal and Holi to Independence Day and Deepavali, the site dresses up by itself: a greeting as it opens, a banner under the rate, a card once a day on phones and a wish on the shared picture. It all leaves at midnight in India. Every picture is drawn from the gold bar in the logo. The days are in `frontend/lib/festivals.ts`; most move every year, so the next year's are added each December.
-
-<sub>Screens are from the real site with the prices of 23 December 2026. The holiday screen is a rehearsal.</sub>
+<sub>Screens are from version 1.0.0 with the real rates of 2 January 2027.</sub>
 
 <br />
 
@@ -153,24 +158,24 @@ On 22 occasions in 2027, from Pongal and Holi to Independence Day and Deepavali,
 
 <img src="docs/branding/showcase-estimate.webp" alt="The estimate: the guess, the likely range, past days with how far off each was, and its record" width="100%" />
 
-Chennai's rate follows the world gold price in rupees, but is set only once or twice a day. In between, the gap between the two drifts from its usual size, and the next rate tends to close it. That gap is the one input of a small ridge regression, which makes half of the guess. The other half comes from the Indian price of a 1 kg gold bar, which already has the duty and local demand in it.
+The 22K rate follows the world gold price in rupees, but is set only once or twice a day. In between, the gap between the two drifts from its usual size, and the next rate tends to close it. That gap is the one input of a small ridge regression, which makes half of the guess. The other half comes from the Indian price of a 1 kg gold bar, which already has the duty and local demand in it.
 
-| Tested on 44 past rates | Average miss for a gram |
+| Tested on 50 past rates | Average miss for a gram |
 |---|---|
-| Saying "no change" every time | ₹107 |
-| World price only | ₹85 |
-| **This model** | **₹81** |
+| Saying "no change" every time | ₹104 |
+| **This model** | **₹83** |
 
-It was right about up or down **28 times out of 41**.
+It was right about up or down **34 times out of 47**.
 
 - **No peeking.** Each past rate is predicted only from what was known 30 minutes before it came out.
 - **The bar price has to help.** It could be tested on 18 rates (₹57 against ₹67), which may still be luck. It is measured again after every rate and used only while it helps.
 - **No guess on Sundays**, because no rate comes out.
 - **Fresh prices count for more.** A past day whose world price was already hours old teaches the model less: half as much at 12 hours.
+- **Gold only.** A silver estimate was tried and did no better than "no change", so the silver page doesn't have one.
 - **Small on purpose.** With this little history, XGBoost did worse than guessing "no change", so it isn't used.
 - **News has a small say, prices decide.** The day's stories can move the guess by at most 0.2%, about ₹23 a gram. Over 47 past rates that missed by ₹78.9 against ₹79.1 without it, so it is there but can't mislead. A bigger say made the guesses worse.
 
-<sub>Record as of 26 December 2026. The live page shows the current one. Method and rejected ideas: <a href="backend/app/services/prediction/next_rate_model.py"><code>next_rate_model.py</code></a>.</sub>
+<sub>Record as of 2 January 2027. The live page shows the current one. Method and rejected ideas: <a href="backend/app/services/prediction/next_rate_model.py"><code>next_rate_model.py</code></a>.</sub>
 
 <br />
 
@@ -212,11 +217,11 @@ Found a hole? Write to the address in [`security.txt`](frontend/public/.well-kno
 ```mermaid
 flowchart LR
     subgraph collect["Collect, on a timer"]
-        T["Cloudflare timer<br/>19 rate runs, 3 news runs"] --> A["GitHub Actions<br/>Python collectors"]
+        T["Cloudflare timer<br/>34 rate checks, 3 news checks"] --> A["GitHub Actions<br/>Python collectors"]
         A --> DB[("Neon Postgres<br/>every rate kept")]
     end
     subgraph pour["Pour one copy"]
-        W["Site timer<br/>10 and 25 minutes later"] --> C["Rates, news and<br/>the trained estimate"]
+        W["Site timer<br/>2 minutes after each"] --> C["Rates, news and<br/>the trained estimate"]
         C --> KV[("Cloudflare KV")]
     end
     subgraph serve["Serve"]
@@ -233,9 +238,10 @@ flowchart LR
     class S,G,U maroon
 ```
 
+- **Quick when it matters.** The morning rate is checked every 5 minutes from 9:20 to 11:00 am, and the afternoon one every half hour from 2:00 to 7:00 pm, Monday to Saturday.
 - **One copy for everyone.** The database can sleep: a thousand visitors read it as often as one, which is not at all.
 - **Ready for a crowd.** The free plan answers 100,000 requests a day. Pictures, code and icons don't count, links from Instagram or WhatsApp share one ready page, and open pages ask for prices every 10 seconds on a quiet day and every 60 on a busy one.
-- **Light enough for a free plan.** Cloudflare allows 10 ms of computing for a request. A price check usually takes about 2.
+- **The page is ready before it is asked for.** Drawing it is the heavy part, so the timer draws it after each copy and visitors get the finished one.
 - **The share picture is hand-built.** The usual way of drawing it needs far more computing, so [`card.ts`](frontend/lib/server/card.ts) lays ready-made letters on a ready-made background in a few milliseconds.
 - **No supplier names reach the browser.** Every product is renamed on the server.
 
@@ -262,6 +268,7 @@ VMD-Bullion/
 │   └── worker/                Where the site starts on Cloudflare
 ├── backend/                   Collectors' code, research API, the estimate in Python, tests
 ├── scripts/                   What GitHub Actions runs to collect rates and news
+│   └── release/               Publish, go back, back up and restore
 ├── deploy/cloudflare/         The timer that starts each collection
 ├── data/                      The archive the estimate learns from
 └── docs/                      Architecture, data, ML, operations and branding
@@ -297,21 +304,23 @@ uvicorn app.main:app --reload --port 8000
 ## Tests
 
 ```bash
-cd frontend && npm test && npm run lint && npx tsc --noEmit     # 34 tests
-cd backend  && pytest tests/                                    # 367 pass, 1 skipped
+cd frontend && npm test && npm run lint && npx tsc --noEmit     # 61 tests
+cd backend  && pytest tests/                                    # more than 370 tests
 ```
 
-<sub>Counts from 23 December 2026. Two backend test files need PyTorch and run only on GitHub.</sub>
+<sub>Both run on GitHub for every pull request. Two backend test files need PyTorch and run only on GitHub.</sub>
 
-## Publish it
+## Publish and go back
 
 ```bash
-cd frontend
-npm run build:cloudflare
-npm run deploy:cloudflare
+scripts/release/publish.sh     # tests, builds, publishes, then opens the site to check it
+scripts/release/go_back.sh     # puts the version before back, in under a minute
 ```
 
-The Worker needs two secrets, `DATABASE_URL` and `SITE_SECRET`. More in [Hosting on Cloudflare](docs/development/ENVIRONMENT_VARIABLES.md#hosting-on-cloudflare).
+- **Every publish has a number.** If the new version isn't healthy, the one before is put back by itself.
+- **The database is backed up every night.** Each copy is restored into a test database to prove it works, then locked with a password.
+
+The Worker needs two secrets, `DATABASE_URL` and `SITE_SECRET`. More in the [runbook](docs/RUNBOOK.md) and [Hosting on Cloudflare](docs/development/ENVIRONMENT_VARIABLES.md#hosting-on-cloudflare).
 
 <br />
 
@@ -323,6 +332,6 @@ The Worker needs two secrets, `DATABASE_URL` and `SITE_SECRET`. More in [Hosting
 
 Designed and built by **Dhruv** · [Portfolio](https://dhruv.vmdportfolio.workers.dev) · [GitHub](https://github.com/Dhruv-vm)
 
-<sub>© 2026 Dhruv. No licence file is included yet, so please ask before reusing the code, the logo or the artwork.</sub>
+<sub>© 2026–2027 Dhruv. No licence file is included yet, so please ask before reusing the code, the logo or the artwork.</sub>
 
 </div>
